@@ -5,6 +5,8 @@ import {Battle,ranks} from './battle.js';
 import {asset,draw,portrait,updateHud} from './view.js';
 import {commands} from './moves.js';
 import {Sound} from './audio.js';
+import {battleMusic,personalScenes} from './audio-library.js';
+import {readMusic,saveMusic} from './personal-music.js';
 
 const app=document.querySelector('#app');
 const toast=document.querySelector('#toast');
@@ -12,6 +14,7 @@ let progress=load();
 let audio=new Sound(progress.settings);
 let page='home', actIndex=openAct(progress), eclipse=false, slot=0, gearTab='shop', bestIndex=0;
 let modal=null, battle=null, frame=0, lastResult=null, newKey=null, chain=0, carry=1;
+let battleResize=null, battleFullscreen=null;
 let practice='idle', freePlayer='fuli', freeEnemy='cheezi', freeArena=0, toastTimer=0;
 const xp=()=>level(progress);
 const beaten=()=>progress.wins.length;
@@ -20,6 +23,7 @@ const num=n=>n.toLocaleString('ru-RU');
 const img=(name)=>asset('art/'+name+'.webp');
 const roman=i=>acts[i].numeral;
 const sign=(n)=>n?('+'+num(n)):'0';
+const escapeHtml=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const keyText=k=>k?.replace(/^Key|^Digit/,'').replace('Space','Пробел').replace('ArrowUp','↑').replace('ArrowDown','↓').replace('ArrowLeft','←').replace('ArrowRight','→')||'';
 const kbd=k=>'<kbd>'+keyText(progress.settings.keys[k])+'</kbd>';
 const emblem='<span class="emblem" aria-hidden="true"><svg viewBox="0 0 36 36"><path d="M18 2 34 18 18 34 2 18Z M18 7 29 18 18 29 7 18Z"/><path class="star" d="m18 10 2 6 6 2-6 2-2 6-2-6-6-2 6-2Z"/></svg></span>';
@@ -80,12 +84,20 @@ function stats(){
  const rows=[['Поединки',progress.stats.fights],['Победы',progress.stats.victories],['Выигранные раунды',progress.stats.rounds],['Попадания',progress.stats.hits],['Лучший стиль',ranks[progress.stats.style]],['Сюжетные победы',beaten()+' / '+campaign.length],['Затмение',progress.eclipse.length+' / '+campaign.length]];
  return '<main class="screen">'+heading('ХРОНИКИ','Статистика и достижения')+'<div class="stats-grid"><section class="panel stats-card"><h2>Летопись Фули</h2>'+rows.map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('')+'</section><section class="panel stats-card"><h2>Достижения</h2>'+achievements.map(([id,n,d,check,reward])=>'<div><span><b>'+n+'</b><small>'+d+'</small></span>'+btn(progress.claimed.includes(id)?'Получено':'◉ '+reward,'claim:'+id,'outlined',!check(progress)||progress.claimed.includes(id))+'</div>').join('')+'</section></div></main>';
 }
+function personalMusic(){
+ return '<section class="panel stats-card personal-music"><h2>Личный саундтрек</h2><p>Выберите MP3, OGG или WAV. Записи остаются в этом браузере.</p><label>Встроенные темы при отсутствии файла <input type="checkbox" data-setting="builtInMusic" '+(progress.settings.builtInMusic?'checked':'')+'></label>'+Object.entries(personalScenes).map(([id,label])=>{
+  const clip=audio.clips.get(id);
+  return '<div class="sound-row"><span><b>'+label+'</b><small>'+(clip?escapeHtml(clip.name):'Файл не выбран')+'</small></span><div class="sound-actions">'+btn(clip?'Заменить':'Выбрать файл','picktrack:'+id,'outlined')+(clip?btn('Убрать','cleartrack:'+id,'outlined'):'')+'<input type="file" hidden data-track="'+id+'" accept="audio/*,.mp3,.ogg,.wav,.m4a,.flac,.opus"></div></div>';
+ }).join('')+'</section>';
+}
 function settings(){
  return '<main class="screen">'+heading('САВАННА','Настройки')+'<div class="settings-grid"><section class="panel stats-card"><h2>Звук и изображение</h2>'+Object.entries({music:'Музыка',sfx:'Эффекты',ambience:'Окружение',scale:'Разрешение'}).map(([k,n])=>'<label>'+n+' <input type="range" data-setting="'+k+'" min="'+(k==='scale'?'.65':'0')+'" max="'+(k==='scale'?'1.5':'1')+'" step=".05" value="'+progress.settings[k]+'"></label>').join('')+'<label>Качество <select data-setting="quality"><option value="high" '+(progress.settings.quality==='high'?'selected':'')+'>Высокое</option><option value="low" '+(progress.settings.quality==='low'?'selected':'')+'>Низкое</option></select></label><label>Частицы <input type="checkbox" data-setting="particles" '+(progress.settings.particles?'checked':'')+'></label><label>Освещение <input type="checkbox" data-setting="lighting" '+(progress.settings.lighting?'checked':'')+'></label><h2>Сохранение</h2><div class="setting-actions">'+btn('Экспорт','export','outlined')+btn('Импорт','import','outlined')+'<input hidden id="savefile" type="file" accept="application/json,.json"></div><div class="setting-actions">'+btn('Статистика','stats','outlined')+btn('Авторы и лицензии','credits','outlined')+'</div>'+(progress.wins.includes('scar')?btn(progress.form==='gold'?'Теневая форма':'Обычная форма','form','outlined'):'')+'</section><section class="panel stats-card"><h2>Управление</h2>'+Object.keys(controls).map(k=>'<div><span>'+controlLabels[k]+'</span>'+btn(newKey===k?'Нажмите клавишу':keyText(progress.settings.keys[k]),'key:'+k,'outlined')+'</div>').join('')+btn('Сбросить клавиши','resetkeys','outlined')+'</section></div></main>';
 }
 function footer(){return '<footer><span>FULI · SHADOWS OF THE SAVANNA</span><div><button data-act="stats">Статистика</button><button data-act="credits">Авторы и лицензии</button></div></footer>';}
 function render(){
- app.innerHTML=header()+({home,map:worldMap,gear:gearPage,modes:modePage,codex,settings,stats}[page]||home)()+footer()+modalHtml();
+ const screen=({home,map:worldMap,gear:gearPage,modes:modePage,codex,settings,stats}[page]||home)();
+ app.innerHTML=header()+screen+footer()+modalHtml();
+ if(page==='settings')app.querySelector('.settings-grid').insertAdjacentHTML('beforeend',personalMusic());
  app.querySelectorAll('canvas[data-fighter]').forEach(el=>portrait(el,findFighter(el.dataset.fighter),{dir:+el.dataset.dir,color:Boolean(el.dataset.color)}));
 }
 function go(p){page=p;modal=null;scrollTo(0,0);audio.scene(({map:'map',gear:'shop',modes:'map',codex:'map'})[p]||'menu','wind');render();}
@@ -155,7 +167,26 @@ function campaignPrep(op,story=false){
 function leaveFight(){
  if(!battle)return;
  cancelAnimationFrame(frame);battle=null;
+ battleResize?.disconnect();battleResize=null;
+ if(battleFullscreen?.owned&&document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{});
+ battleFullscreen=null;
 }
+function fullscreenControl(){
+ const button=app.querySelector('[data-act="fullscreen"]');
+ if(!button)return;
+ const active=Boolean(document.fullscreenElement);
+ button.textContent=active?'Свернуть':'На весь экран';
+ button.setAttribute('aria-pressed',String(active));
+}
+function enterBattleFullscreen(){
+ if(!battleFullscreen||!document.fullscreenEnabled||document.fullscreenElement)return;
+ const session=battleFullscreen;
+ document.documentElement.requestFullscreen().then(()=>{
+  if(session===battleFullscreen)session.owned=true;
+  else if(document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{});
+ }).catch(()=>{});
+}
+document.addEventListener('fullscreenchange',fullscreenControl);
 function action(a){
  const [cmd,id]=a.split(':');
  if(cmd!=='launch'){audio.enable();audio.play('menu');}
@@ -187,6 +218,8 @@ function action(a){
  case 'credits':open({kind:'credits'});break;
  case 'export':{const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(progress,null,2)],{type:'application/json'}));link.download='fuli-save.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);break;}
  case 'import':document.querySelector('#savefile').click();break;
+ case 'picktrack':app.querySelector('[data-track="'+id+'"]').click();break;
+ case 'cleartrack':setTrack(id,null);break;
  case 'training':open({kind:'mode',id:'training'});break;
  case 'mode':{
    if(id==='campaign'||id==='eclipse'){eclipse=id==='eclipse';actIndex=eclipse?0:openAct(progress);go('map');}
@@ -203,6 +236,7 @@ function action(a){
  case 'survive':chain=0;carry=1;survival();break;
  case 'surviveNext':chain++;carry=Math.min(1,Math.max(.2,lastResult.res.hp+.26));survival();break;
  case 'pause':togglePause();break;
+ case 'fullscreen':if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else enterBattleFullscreen();break;
  case 'resume':togglePause();break;
  case 'quit':leaveFight();go(page);break;
  }
@@ -234,18 +268,33 @@ app.addEventListener('click',ev=>{
 });
 app.addEventListener('input',ev=>{
  const el=ev.target,k=el.dataset.setting,free=el.dataset.free;
- if(k){progress.settings[k]=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value;audio.volume();save();}
+ if(k){progress.settings[k]=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value;if(k==='builtInMusic')audio.refreshMusic();audio.volume();save();}
  if(free==='player')freePlayer=el.value;
  if(free==='enemy')freeEnemy=el.value;
  if(free==='arena')freeArena=+el.value;
  if(el.hasAttribute('data-practice'))practice=el.value;
 });
 app.addEventListener('change',async ev=>{
+ const {track}=ev.target.dataset;
+ if(track&&ev.target.files[0]){
+  const file=ev.target.files[0];
+  if(!/\.(mp3|ogg|wav|m4a|flac|opus)$/i.test(file.name)&&!file.type.startsWith('audio/')){msg('Выберите аудиофайл');return;}
+  await setTrack(track,file);
+  return;
+ }
  if(ev.target.id==='savefile'&&ev.target.files[0]){
-  try{progress=normalize(JSON.parse(await ev.target.files[0].text()));audio.settings=progress.settings;audio.volume();actIndex=openAct(progress);save();render();msg('Сохранение загружено');}
+  try{progress=normalize(JSON.parse(await ev.target.files[0].text()));audio.settings=progress.settings;audio.volume();audio.refreshMusic();actIndex=openAct(progress);save();render();msg('Сохранение загружено');}
   catch{msg('Не удалось прочитать сохранение');}
  }
 });
+async function setTrack(scene,file){
+ try{
+  await saveMusic(scene,file);
+  audio.putClip(scene,file);
+  if(page==='settings')render();
+  msg(file?'Трек сохранён в браузере':'Трек убран');
+ }catch{msg('Браузер не смог сохранить трек');}
+}
 window.addEventListener('keydown',ev=>{
  if(newKey){ev.preventDefault();if(ev.code&&!ev.repeat){if(Object.entries(progress.settings.keys).some(([id,key])=>key===ev.code&&id!==newKey)){msg('Клавиша уже используется');return;}progress.settings.keys[newKey]=ev.code;newKey=null;save();render();}return;}
  const k=Object.keys(controls).find(key=>progress.settings.keys[key]===ev.code);
@@ -260,9 +309,22 @@ function hudFighter(f,cls){
 function launch(cfg){
  audio.enable();modal=null;scrollTo(0,0);
  app.innerHTML='<main class="battle-page"><div class="battle-top"><span>'+cfg.arena.arena+'</span>'+btn('Пауза','pause','outlined')+'</div><section class="arena"><canvas id="battle" aria-label="Боевая арена"></canvas><div class="hud">'+hudFighter(cfg.player,'player')+'<div class="clock"><span class="timer">'+(cfg.rules?.time??99)+'</span><small>РАУНД <b id="round">1</b></small></div>'+hudFighter(cfg.enemy,'enemy')+'</div><div class="battle-banner"><b>РАУНД 1</b><small></small></div><div class="match-style"><small>СТИЛЬ</small> <b class="style-rank">Пассивный</b></div><div class="battle-overlay" hidden></div></section><div class="keyboard-hints"><span>'+kbd('left')+kbd('right')+' Ходьба</span><span>'+kbd('jump')+kbd('duck')+' Прыжок / стойка</span><span>'+kbd('light')+kbd('heavy')+' Атаки</span><span>'+kbd('ranged')+kbd('magic')+' Импульс / магия</span><span>'+kbd('dodge')+' Уклонение</span></div><div class="touch-controls"><div class="stick" aria-label="Восьмипозиционный джойстик"><i></i></div><div class="touch-actions">'+[['dodge','↝','Уклонение'],['ranged','◈','Импульс'],['magic','✦','Магия'],['light','J','Лёгкая атака'],['heavy','K','Тяжёлая атака']].map(([k,s,l])=>'<button data-touch="'+k+'" aria-label="'+l+'">'+s+'</button>').join('')+'</div></div></main>';
- const canvas=document.querySelector('#battle'),scale=progress.settings.scale;
- canvas.width=Math.round(1200*scale);canvas.height=Math.round(560*scale);
+ const canvas=document.querySelector('#battle');
+ const fullscreenButton=document.fullscreenEnabled?btn('На весь экран','fullscreen','outlined'):'';
+ app.querySelector('.battle-top').lastElementChild.insertAdjacentHTML('beforebegin',fullscreenButton);
  const arena=app.querySelector('.arena');
+ const resize=()=>{
+  const density=Math.min(window.devicePixelRatio||1,1.75)*progress.settings.scale;
+  const {width,height}=arena.getBoundingClientRect();
+  canvas.width=Math.max(1,Math.round(width*density));
+  canvas.height=Math.max(1,Math.round(height*density));
+ };
+ resize();
+ battleResize=new ResizeObserver(resize);
+ battleResize.observe(arena);
+ battleFullscreen={owned:false};
+ fullscreenControl();
+ enterBattleFullscreen();
  const text=app.querySelector('.battle-banner');
  let hide=0;
  const show=(big,small='',period=650)=>{clearTimeout(hide);text.querySelector('b').textContent=big;text.querySelector('small').textContent=small;text.classList.add('show');hide=setTimeout(()=>text.classList.remove('show'),period);};
@@ -280,7 +342,8 @@ function launch(cfg){
  };
  battle=new Battle(cfg,cue);
  if(cfg.carry)battle.player.hp=battle.player.maxHp*cfg.carry;
- audio.scene('fight-'+cfg.enemy.ix,['wind','wind','water','rain','fire'][cfg.arena.act]);
+ const track=battleMusic(cfg);
+ audio.scene(track.scene,['wind','wind','water','rain','fire'][cfg.arena.act],track.fallback);
  bindTouch();
  let previous=performance.now(),acc=0,ui=0;
  const loop=now=>{
@@ -339,5 +402,7 @@ function bindTouch(){
 document.addEventListener('pointerdown',()=>audio.enable(),{once:true});
 document.addEventListener('keydown',()=>audio.enable(),{once:true});
 go('home');
-
-
+readMusic(Object.keys(personalScenes)).then(entries=>{
+ for(const [scene,file] of entries)if(file)audio.putClip(scene,file);
+ if(page==='settings')render();
+}).catch(()=>{});

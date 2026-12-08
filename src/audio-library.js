@@ -1,3 +1,14 @@
+const bossMusic = {
+  janja:'janja',reirei:'reirei',makuu:'makuu',kion:'kion',scar:'scar'
+};
+export const personalScenes = {
+  menu:'Главное меню',practice:'Тренировка',duel:'Обычные бои',
+  janja:'Джанджа',reirei:'Рей-Рей',makuu:'Маку',kion:'Кайон',scar:'Шрам',final:'Шрам · финальная фаза'
+};
+export const battleMusic = ({mode,enemy}) => ({
+  scene:mode==='training'?'practice':bossMusic[enemy.id]||'duel',
+  fallback:mode==='training'?'fight-0':'fight-'+enemy.ix
+});
 export const music = {
   "menu": "m-menu.ogg",
   "shop": "m-shop.ogg",

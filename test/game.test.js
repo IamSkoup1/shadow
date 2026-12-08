@@ -4,8 +4,16 @@ import {Battle} from '../src/battle.js';
 import {hero,campaign,trials} from '../src/world.js';
 import {gear,skills,load,normalize,build,award,unlocked,openAct,level} from '../src/progress.js';
 import {pose,motion} from '../src/rig.js';
+import {battleMusic,personalScenes} from '../src/audio-library.js';
 const progress=()=>load();
 const match=(enemy=campaign[0],more={})=>new Battle({player:hero,enemy,arena:enemy,difficulty:1,gear:build(progress()),mode:'campaign',...more},()=>{},()=>.44);
+test('personal music routes training, ordinary opponents and bosses separately',()=>{
+ const scenes=campaign.map(enemy=>battleMusic({mode:'campaign',enemy}).scene);
+ assert.equal(scenes.filter(scene=>scene==='duel').length,21);
+ assert.deepEqual(scenes.filter(scene=>scene!=='duel'),['janja','reirei','makuu','kion','scar']);
+ assert.equal(battleMusic({mode:'training',enemy:campaign[0]}).scene,'practice');
+ assert.ok(scenes.every(scene=>personalScenes[scene]));
+});
 function play(b,decide,frames=27000){
  for(let i=0;i<frames&&b.stage!=='done';i++){if(b.stage==='fight'&&i%4===0)decide(b,i);b.step();}
  return b;

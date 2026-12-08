@@ -27,27 +27,32 @@ function grass(ctx,base,age,op){
  }
  ctx.lineTo(1200,560);ctx.lineTo(0,560);ctx.closePath();ctx.fill();
 }
-function sky(ctx,b){
+function sky(ctx,b,view){
  const {arena:op}=b.cfg;
  const act=op.act;
  const bg=texture('art/'+arenaArt(op)+'.webp');
  const drift=Math.sin(b.age*.004)*7+(b.player.x+b.enemy.x-1200)*.014;
- ctx.fillStyle=colors[act];ctx.fillRect(-30,-15,1260,585);
+ const width=view.right-view.left,height=view.bottom-view.top;
+ ctx.fillStyle=colors[act];ctx.fillRect(view.left-24,view.top-24,width+48,height+48);
  if(bg.complete&&bg.naturalWidth){
   const reflect=act===2||op.id==='beshte';
   const viewX=op.order*16;
   if(b.cfg.eclipse||op.ix===23||op.ix===24)ctx.filter='hue-rotate('+op.tint+'deg) saturate('+(b.cfg.eclipse?.63:.85)+')';
-  ctx.drawImage(bg,-46-viewX+drift,-12,1325+viewX*2,574);
+  const bgY=view.top-12;
+  const bgHeight=Math.max(574,560-view.top);
+  const bgWidth=Math.max(width+114+viewX*2,bgHeight*1.75);
+  const bgX=(1200-bgWidth)/2+drift;
+  ctx.drawImage(bg,bgX,bgY,bgWidth,bgHeight);
   ctx.filter='none';
   if(reflect){
-   ctx.save();ctx.beginPath();ctx.rect(0,441,1200,119);ctx.clip();
+   ctx.save();ctx.beginPath();ctx.rect(view.left,441,width,119);ctx.clip();
    ctx.translate(0,881);ctx.scale(1,-1);ctx.globalAlpha=.31;
-   ctx.drawImage(bg,-46+drift,-12,1325,574);ctx.restore();
+   ctx.drawImage(bg,bgX,bgY,bgWidth,bgHeight);ctx.restore();
   }
  }
  const floor=ctx.createLinearGradient(0,360,0,560);
  floor.addColorStop(0,'transparent');floor.addColorStop(.38,colors[act]+'52');floor.addColorStop(1,'#170e0afa');
- ctx.fillStyle=floor;ctx.fillRect(-30,350,1260,210);
+ ctx.fillStyle=floor;ctx.fillRect(view.left-24,350,width+48,view.bottom-350+24);
  ctx.fillStyle=op.act===2?'#c5e7b9':'#ffcb87';
  if(b.settings.particles!==false){
   for(let i=0;i<(b.settings.quality==='low'?25:62);i++){
@@ -66,12 +71,12 @@ function sky(ctx,b){
     ctx.moveTo(x,y);ctx.lineTo(x-7,y+15);
   }
   ctx.stroke();
-  if(b.settings.lighting!==false&&b.age%570<6){ctx.fillStyle='#e4daff49';ctx.fillRect(0,0,1200,560);}
+  if(b.settings.lighting!==false&&b.age%570<6){ctx.fillStyle='#e4daff49';ctx.fillRect(view.left,view.top,width,height);}
  }
  if(b.enemy.id==='scar'&&b.enemy.phase){
-  ctx.fillStyle=b.enemy.phase===1?'#ee3d1635':'#170d2264';ctx.fillRect(0,0,1200,560);
+  ctx.fillStyle=b.enemy.phase===1?'#ee3d1635':'#170d2264';ctx.fillRect(view.left,view.top,width,height);
  }
- if(b.cfg.eclipse){ctx.fillStyle='#24144345';ctx.fillRect(0,0,1200,560);}
+ if(b.cfg.eclipse){ctx.fillStyle='#24144345';ctx.fillRect(view.left,view.top,width,height);}
 }
 function effect(ctx,p,b){
  const y=b.ground-p.y;
@@ -106,10 +111,15 @@ function lionCloud(ctx,b){
 }
 export function draw(canvas,b){
  const ctx=canvas.getContext('2d');
- ctx.setTransform(canvas.width/1200,0,0,canvas.height/560,0,0);
+ const scale=Math.min(canvas.width/1200,canvas.height/560);
+ const side=(canvas.width/scale-1200)/2;
+ const vertical=canvas.height/scale-560;
+ const top=vertical*.63;
+ const view={left:-side,right:1200+side,top:-top,bottom:560+vertical-top};
+ ctx.setTransform(scale,0,0,scale,side*scale,top*scale);
  ctx.save();
  ctx.translate(Math.sin(b.age*2.3)*b.shake,Math.cos(b.age*2.8)*b.shake*.56);
- sky(ctx,b);lionCloud(ctx,b);
+ sky(ctx,b,view);lionCloud(ctx,b);
  const {player,enemy,ground}=b;
  for(const f of [player,enemy]){
   const alpha=f.action?.dodge?.62:1;
@@ -144,4 +154,3 @@ export function updateHud(el,b){
  }
  set('.timer',String(Math.max(0,Math.ceil(b.time))).padStart(2,'0'));set('.style-rank',ranks[rank(b.score)]);
 }
-

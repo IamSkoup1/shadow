@@ -1,18 +1,39 @@
 import {asset} from './view.js';
 import {music,sounds} from './audio-library.js';
 export class Sound{
- constructor(settings){this.settings=settings;this.channels={};this.sceneName='menu';this.started=false;this.timers={};}
- enable(){if(this.started)return;this.started=true;this.scene(this.sceneName,this.ambientName);}
- scene(name,ambience){
-  this.sceneName=name;this.ambientName=ambience;
+ constructor(settings){this.settings=settings;this.channels={};this.sceneName='menu';this.started=false;this.timers={};this.clips=new Map();}
+ enable(){
+  if(this.started){
+   const current=this.channels.music?.current;
+   if(current?.paused)current.play().catch(()=>{});
+   return;
+  }
+  this.started=true;
+  this.scene(this.sceneName,this.ambientName,this.fallback);
+ }
+ scene(name,ambience,fallback=name){
+  this.sceneName=name;this.ambientName=ambience;this.fallback=fallback;
   if(!this.started)return;
-  this.loop('music',music[name]||music.menu);
+  this.refreshMusic();
   this.loop('ambience',sounds[ambience]?.[0]);
+ }
+ refreshMusic(){
+  if(!this.started)return;
+  const file=this.clips.get(this.sceneName)||(this.sceneName==='final'?this.clips.get('scar'):null);
+  const path=file?.url||(this.settings.builtInMusic?music[this.fallback]||music.menu:undefined);
+  this.loop('music',path);
+ }
+ putClip(scene,file){
+  const previous=this.clips.get(scene);
+  if(file)this.clips.set(scene,{name:file.name,url:URL.createObjectURL(file)});
+  else this.clips.delete(scene);
+  this.refreshMusic();
+  if(previous)setTimeout(()=>URL.revokeObjectURL(previous.url),600);
  }
  loop(type,path){
   const previous=this.channels[type];
   if(previous?.path===path)return;
-  const current=path?new Audio(asset('audio/'+path)):null;
+  const current=path?new Audio(path.startsWith('blob:')?path:asset('audio/'+path)):null;
   this.channels[type]={path,current};
   if(current){current.loop=true;current.volume=0;current.play().catch(()=>{});}
   clearInterval(this.timers[type]);

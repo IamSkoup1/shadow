@@ -89,7 +89,7 @@ export function normalize(data){
   for(const [mode,count] of [['tournament',60],['challenge',8],['spirits',5],['survival',1],['duel',1],['free',1]])
     for(let i=0;i<count;i++)if(data.modes?.[mode]?.[i]) (p.modes[mode]??={})[i]=int(data.modes[mode][i]);
   for(const k of ['music','sfx','ambience','scale'])if(Number.isFinite(data.settings?.[k]))p.settings[k]=clamp(data.settings[k],k==='scale'?.65:0,k==='scale'?1.5:1);
-  for(const k of ['particles','lighting'])if(typeof data.settings?.[k]==='boolean')p.settings[k]=data.settings[k];
+ for(const k of ['particles','lighting','builtInMusic'])if(typeof data.settings?.[k]==='boolean')p.settings[k]=data.settings[k];
   if(['low','high'].includes(data.settings?.quality))p.settings.quality=data.settings.quality;
   for(const k of Object.keys(controls))if(typeof data.settings?.keys?.[k]==='string'&&/^(Key[A-Z]|Digit[0-9]|Arrow(Left|Right|Up|Down)|Space|Escape|[A-Za-z]{3,24})$/.test(data.settings.keys[k]))p.settings.keys[k]=data.settings.keys[k];
   return p;
