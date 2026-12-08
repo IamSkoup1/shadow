@@ -17,10 +17,12 @@ const m=[
  create('airTurn','Круг в воздухе',11,12,19,20,57,2.6,{high:true}),
  create('riposte','Теневой ответ',8,7,18,22,54,4.4,{counter:true}),
  create('bite','Щелчок челюстей',12,8,18,15,45,3,{part:'head'}),
+ create('lowBite','Низкий бросок',9,7,14,17,53,4.6,{part:'head',low:true,shove:1.35}),
  create('tail','Подсечка хвостом',15,9,23,20,55,2.5,{low:true,heavy:true}),
  create('charge','Натиск',19,9,26,23,49,4.7,{heavy:true,part:'head'}),
  create('slam','Тяжёлая посадка',23,13,26,27,57,2.0,{heavy:true,low:true,lift:6.4,part:'head',armor:true}),
  create('peck','Удар клювом',9,12,15,14,44,3.2,{part:'head'}),
+ create('lowPeck','Бреющий удар',11,9,15,17,52,4,{part:'head',low:true,dive:true,shove:1.35}),
  create('swoop','Пикирование',15,13,21,20,55,4.6,{part:'head',heavy:true,dive:true}),
  create('coil','Бросок из кольца',14,9,21,22,58,4.7,{part:'head',heavy:true}),
  create('feint','Ложный шаг',4,0,14,0,0,-3.2),
@@ -52,6 +54,6 @@ export function playerMove(f,command,x,s,up){
  if(x<0)return heavy?'retreat':'backClaw';
  if(x>0)return heavy?'pounce':'lunge';
  if(!heavy&&f.age-f.lastDodge<28)return 'riposte';
- if(!heavy&&f.age-f.lastLight<48)return f.string===1?'rake':'double';
+ if(!heavy&&f.age-f.lastLight<48&&f.string<3)return f.string===1?'rake':'double';
  return heavy?'maul':'jab';
 }

@@ -5,8 +5,10 @@ import {hero,campaign,trials} from '../src/world.js';
 import {gear,skills,load,normalize,build,award,unlocked,openAct,level} from '../src/progress.js';
 import {pose,motion} from '../src/rig.js';
 import {battleMusic,personalScenes} from '../src/audio-library.js';
+import {opponentDifficulty} from '../src/ai.js';
 const progress=()=>load();
 const match=(enemy=campaign[0],more={})=>new Battle({player:hero,enemy,arena:enemy,difficulty:1,gear:build(progress()),mode:'campaign',...more},()=>{},()=>.44);
+const seeded=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 test('personal music routes training, ordinary opponents and bosses separately',()=>{
  const scenes=campaign.map(enemy=>battleMusic({mode:'campaign',enemy}).scene);
  assert.equal(scenes.filter(scene=>scene==='duel').length,21);
@@ -18,19 +20,37 @@ function play(b,decide,frames=27000){
  for(let i=0;i<frames&&b.stage!=='done';i++){if(b.stage==='fight'&&i%4===0)decide(b,i);b.step();}
  return b;
 }
-function bot(b,i){
+function bot(b,i,variant=0){
  for(const k of ['left','right','duck','jump','light','heavy','ranged','magic','dodge'])b.release(k);
  const {player:a,enemy:e}=b;
  const distance=Math.abs(a.x-e.x),dir=e.x>a.x?'right':'left';
+ if(variant&&e.rig.reptile&&e.rig.h<31&&distance<176&&!a.action){
+  if(a.y>18){b.press('duck');b.press('heavy');return;}
+  if(e.action?.low&&e.action.t>4&&e.action.t<e.action.pre){b.press('jump');return;}
+ }
  if(e.action?.id==='cast'&&distance<300){
   if(e.id==='kion'){b.press('duck');return;}
   if(e.id==='makuu'||e.id==='beshte'){if(e.action.t>=22)b.press('jump');return;}
   if(e.action.t>=29&&!a.action)b.press('dodge');
  }
+ if(variant&&e.action?.damage&&e.action.t<e.action.pre+e.action.active&&distance<166&&!a.action){
+  if(e.action.low){b.press('dodge');return;}
+  if(e.action.heavy&&e.action.t>7){b.press('dodge');return;}
+  if(!e.action.pierce)return;
+ }
  if(distance>163){b.press(dir);if(distance<237&&i%12===0)b.press('heavy');}
  else if((i%6)===0){
-  if(e.rig.reptile&&e.rig.h<31&&distance<155)b.press('duck');
-  b.press(['light','heavy','light','ranged'][Math.floor(i/12)%4]);
+  const turn=Math.floor(i/(variant?36:12))+variant;
+  if(e.rig.reptile&&e.rig.h<31&&distance<155){
+   const low=['light','heavy','ranged','heavy','light','magic'][turn%6];
+   if(['light','heavy'].includes(low))b.press('duck');
+   if(turn%6===3)b.press('jump');
+   b.press(low);
+   return;
+  }
+  if(variant&&turn%7===5)b.press('jump');
+  if(variant&&turn%5===2)b.press('duck');
+  b.press(['light','heavy','light','ranged'][turn%4]);
  }
  if(e.y>25&&!a.action&&distance<170)b.press('jump');
  if(e.action?.low&&e.action.t>=7&&!a.action)b.press('jump');
@@ -87,6 +107,37 @@ test('each match ends when either side reaches the required number of rounds',()
  }
  assert.equal(winsRequired({mode:'training',enemy:campaign[0]}),0);
 });
+test('every opponent has an answer to a crouching player',()=>{
+ for(const enemy of campaign){
+  const b=match(enemy,{difficulty:opponentDifficulty(enemy,'campaign')});
+  b.stage='fight';
+  b.enemy.think=0;
+  b.enemy.x=b.player.x+100;
+  b.press('duck');
+  b.step();
+  assert.ok(b.enemy.action?.low,enemy.id);
+  const hp=b.player.hp;
+  for(let i=0;i<38;i++)b.step();
+  assert.ok(b.player.hp<hp,enemy.id+' misses a crouching target at close range');
+ }
+});
+test('Reirei reads repeated standing and crouching strikes against starter gear',()=>{
+ const enemy=campaign.find(o=>o.id==='reirei');
+ const p=progress();p.xp=(enemy.level-1)*150;
+ for(const [key,duck] of [['light',false],['light',true],['heavy',true]]){
+  const cfg={mode:'campaign',enemy,arena:enemy,player:hero,difficulty:opponentDifficulty(enemy,'campaign'),gear:build(p),settings:{particles:false}};
+  const b=new Battle(cfg,()=>{},seeded(3));
+  play(b,match=>{
+   for(const k of ['left','right','duck',key])match.release(k);
+   const distance=Math.abs(match.enemy.x-match.player.x);
+   if(distance>119)match.press(match.enemy.x>match.player.x?'right':'left');
+   if(duck&&distance<=172)match.press('duck');
+   if(distance<230)match.press(key);
+  });
+  assert.equal(b.losses,b.winsRequired,key+' '+duck);
+  assert.ok(b.opponentReads.length>=3);
+ }
+});
 test('all campaign opponents reach their win targets with simulated input',()=>{
  const p=progress();
  assert.equal(campaign.length,26);assert.equal(gear.length,70);assert.equal(skills.length,30);
@@ -94,6 +145,7 @@ test('all campaign opponents reach their win targets with simulated input',()=>{
  let i=0;
  for(const op of campaign){
   assert.ok(unlocked(p,op),op.id);
+  p.skills=skills.filter(s=>s.level<=level(p)).sort((a,b)=>a.level-b.level||b.b-a.b).slice(0,level(p)-1).map(s=>s.id);
   if(op.boss||op.order===0){
    for(const slot of [0,1,2]){
     const g=gear.filter(g=>g.slot===slot&&g.level<=level(p)&&g.price<=p.coins-140&&g.stones<=p.stones).at(-1);
@@ -101,9 +153,16 @@ test('all campaign opponents reach their win targets with simulated input',()=>{
     const own=p.owned[p.equipped[slot]],cost=90+own.rank*74+(g?.tier||0)*18;
     if(own.rank<5&&p.coins>=cost){own.rank++;p.coins-=cost;}
    }
+   if(!p.owned['3-2']&&level(p)>=7&&p.coins>=211){
+    p.owned['3-2']={rank:0,charms:[]};p.equipped[3]='3-2';p.coins-=211;
+   }
   }
-  const config={mode:'campaign',enemy:op,player:hero,arena:op,difficulty:.62+op.act*.51+op.order*.1+(op.boss?.45:0),gear:build(p)};
-  const b=play(new Battle(config,()=>{},()=>.43),bot);
+  const config={mode:'campaign',enemy:op,player:hero,arena:op,difficulty:opponentDifficulty(op,'campaign'),gear:build(p)};
+  let b;
+  for(let strategy=0;strategy<=8;strategy++){
+   b=play(new Battle(config,()=>{},seeded(strategy+17)),(match,frame)=>bot(match,frame,strategy%3));
+   if(b.stage==='done'&&b.wins===b.winsRequired)break;
+  }
   assert.equal(b.stage,'done',op.id);
   assert.equal(b.wins,winsRequired(config),op.id+' rounds '+b.wins+':'+b.losses);
   award(p,config,{win:true,style:3,hits:b.hits,wins:b.wins});

@@ -23,8 +23,8 @@ export const motion={
  pounce:[35,-6,-9,1,52,24], spin:[7,-7,9,2,46,7], retreat:[-22,-8,-5,1,31,17],
  dive:[29,25,12,1,39,-5], airRake:[16,11,-19,1,30,16],
  airTurn:[6,-10,2,2,40,15], riposte:[30,11,-13,1,46,13],
- bite:[25,24,12,0,0,0], tail:[-7,-12,11,2,34,-5], charge:[36,11,7,0,0,0],
- slam:[20,14,10,0,0,0], peck:[25,27,3,0,0,0], swoop:[30,21,1,0,0,0],
+ bite:[25,24,12,0,0,0], lowBite:[31,25,27,0,0,0], tail:[-7,-12,11,2,34,-5], charge:[36,11,7,0,0,0],
+ slam:[20,14,10,0,0,0], peck:[25,27,3,0,0,0], lowPeck:[28,24,29,0,0,0], swoop:[30,21,1,0,0,0],
  coil:[21,33,-5,0,0,0], feint:[-16,-18,-13,1,6,9], roll:[15,-14,27,2,0,0],
  ranged:[-6,-18,-10,0,0,0], spell:[-8,-16,-19,1,9,15], cast:[10,-7,-17,1,1,23],
  dodge:[-17,-12,23,2,0,0], sprint:[30,15,-6,0,0,0], brake:[-12,-10,-5,1,12,6],
@@ -78,17 +78,17 @@ export function pose(f){
  const circles=[circle(hip.x,hip.y,p.thick*.84,'body'),circle((hip.x+chest.x)/2,(hip.y+chest.y)/2+3,p.thick,'body'),circle(chest.x,chest.y,p.thick*.94,'body'),circle(head.x,head.y,p.bird?11:p.thick*.73+5,'head')];
  if(p.snake)circles[0]=circle(-20,-15,18,'body');
  if(!p.bird&&!p.snake)circles.push(circle(fls[2].knee.x,fls[2].knee.y,9,'leg'));
- return {p,id,peak,chest,hip,head,fls,tail,circles,jaw:['bite','coil','maul','charge','cast'].includes(id)?peak:0,wing:p.bird?Math.sin(f.age*(airborne?.27:.1)+f.offset)*(.2+(airborne?.72:0))+peak*.35:0};
+ return {p,id,peak,chest,hip,head,fls,tail,circles,jaw:['bite','lowBite','coil','maul','charge','cast'].includes(id)?peak:0,wing:p.bird?Math.sin(f.age*(airborne?.27:.1)+f.offset)*(.2+(airborne?.72:0))+peak*.35:0};
 }
 export function world(f,b){return{x:f.x+f.dir*b.x*f.rig.sx,y:f.y-b.y*f.rig.sy,r:b.r*Math.sqrt(f.rig.sx*f.rig.sy),tag:b.tag};}
 export const hurts=f=>(f.pose||pose(f)).circles.map(b=>world(f,b));
-export function strike(f,move){
+export function strike(f,move,near=false){
  const r=f.pose||pose(f);
  const root=move.part==='tail'?r.tail[3]:move.part==='head'?r.head:r.fls[2].foot;
  const direction=move.back?-1:1;
- const x=move.part==='tail'?root.x-direction*6:Math.max(root.x+4,r.chest.x+13)+move.reach*.36;
+ const x=near?r.chest.x+15:move.part==='tail'?root.x-direction*6:Math.max(root.x+4,r.chest.x+13)+move.reach*.36;
  const y=move.low?(f.rig.reptile?-21:-24):move.high?Math.min(root.y-10,-77):(r.chest.y+root.y)*.5-4;
- return world(f,{x,y,r:move.reach*.36+14});
+ return world(f,{x,y,r:near?24:move.reach*.36+14});
 }
 function line(ctx,points,width,color){
  ctx.beginPath();ctx.moveTo(points[0].x,points[0].y);

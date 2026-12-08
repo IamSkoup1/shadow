@@ -21,6 +21,7 @@ export class Battle{
   this.left=cfg.rules?.narrow?265:112;this.right=1200-this.left;
   this.ground=430;this.age=0;this.time=cfg.rules?.time??99;this.round=1;
   this.wins=0;this.losses=0;this.hits=0;this.score=0;this.combo=0;
+  this.opponentReads=[];
   this.keys=new Set();this.queue=[];this.particles=[];this.projectiles=[];this.echoes=[];this.floaters=[];
   this.stage='ready';this.delay=90;this.shake=0;this.freeze=0;this.paused=false;
   this.player=this.fighter(cfg.player,true);this.enemy=this.fighter(cfg.enemy,false);
@@ -34,7 +35,7 @@ export class Battle{
   f.maxHp=player?Math.round((130+(g.level||1)*1.5)*(1+(g.hp||0))):Math.round((88+(this.cfg.enemy.level||1)*1.46+(c.boss?33:0)+(c.species==='hippo'?47:0))*(1+Math.max(0,enemyDifficulty-2)*.065));
   f.hp=f.maxHp;f.energy=player?18:40;
   f.phase=0;f.vy=0;f.intent=0;f.cool=0;f.stun=0;f.aura=0;f.barrier=g.barrier||0;f.think=22;f.land=0;f.turn=0;
-  f.flash=0;f.dropped=0;f.specialClock=170+(c.ix%5)*19;f.lastDodge=-500;f.lastLight=-500;f.history=[];f.string=0;
+  f.flash=0;f.dropped=0;f.specialClock=c.id==='reirei'?135:170+(c.ix%5)*19;f.lastDodge=-500;f.lastLight=-500;f.history=[];f.string=0;
   return f;
  }
  place(){
@@ -81,7 +82,7 @@ export class Battle{
   if(f.player&&m.damage){
    f.history.push(id);
    if(f.history.length>12)f.history.shift();
-   if(['jab','rake','double'].includes(id)){f.string=f.age-f.lastLight<48?(f.string%3)+1:1;f.lastLight=f.age;}
+   if(['jab','rake','double'].includes(id)){f.string=['jab','rake','double'].indexOf(id)+1;f.lastLight=f.age;}
   }
   if(id==='cast')this.signal('warning',f.c.special);
   if(m.damage||dash)this.signal('swing');
@@ -100,8 +101,10 @@ export class Battle{
    if(this.age-e.age>=3&&this.jump(f))this.queue.splice(i,1);
    return;
   }
-  if(f.action?.damage&&f.action.hit&&f.action.t>=f.action.pre+f.action.active+5&&['light','heavy'].includes(e.k))f.action=null;
-  if(this.start(f,playerMove(f,e.k,(e.dir||x)*f.dir,e.down||f.duck,e.up||this.keys.has('jump')))){
+  const move=playerMove(f,e.k,(e.dir||x)*f.dir,e.down||f.duck,e.up||this.keys.has('jump'));
+  const active=f.action;
+  if(active?.connected&&!active.heavy&&active.id!=='double'&&active.id!==move&&active.t>=active.pre+active.active+5&&['light','heavy'].includes(e.k))f.action=null;
+  if(this.start(f,move)){
    this.queue.splice(i,1);
    this.queue=this.queue.filter(v=>v.k!=='jump'||v.age>e.age);
   }
@@ -114,7 +117,9 @@ export class Battle{
    const facing=other.x>=f.x?1:-1;
    if(facing!==f.dir){f.dir=facing;f.turn=8;}
   }
-  f.guard=!f.action&&!f.stun&&!f.intent&&f.y<2&&!f.duck&&(this.cfg.mode!=='training'||f.player||this.cfg.practice!=='idle');
+  const planted=!f.action&&!f.stun&&f.y<2;
+  f.guard=planted&&!f.intent&&!f.duck&&(this.cfg.mode!=='training'||f.player||this.cfg.practice!=='idle');
+  f.lowGuard=planted&&f.duck&&(f.player?f.intent===-f.dir:f.age<(f.lowGuardUntil||0));
   const g=f.gear;
   const max=(f.player?5.45:f.rig.bird?4.4:f.rig.mass>1.4?3.15:f.c.ai==='quick'?4.85:4.08)*(1+(g.speed||0))*(f.aura?1.29:1);
   const move=f.action;
@@ -155,19 +160,21 @@ export class Battle{
   if(options.pulse&&b.duck){if(b.player){this.addStyle(9,b);this.popup('ПОД РЫКОМ',b);}return false;}
   if(a.player&&b.clone>0){b.clone=0;this.dust(b.x,13,'#b4a3d9',32);this.popup('МИРАЖ',b);return false;}
   const counter=Boolean(b.action?.damage&&b.action.t<b.action.pre)||hit.counter&&b.stun>0;
-  const guard=b.guard&&!hit.pierce&&!hit.low;
+  const guard=!hit.pierce&&(hit.low?b.lowGuard:!hit.high&&b.lowGuard||b.guard);
+  const readGuard=guard&&b.age<(b.readGuardUntil||0);
   const critical=!guard&&this.random()<Math.max(.018,.07+(a.gear.crit||0)-(b.gear.critResist||0)+(points?.tag==='head'?.06:0));
   const factor=(1+(hit.magic?a.gear.magic||0:a.dropped?0:a.gear.damage||0))*(counter?1.24+(a.gear.counter||0):1)*(critical?1.46:1);
   let damage=hit.damage*factor*(1-Math.min(.57,b.gear.defense||0));
   if(!a.player)damage*=.78+this.cfg.difficulty*.095;
   else damage*=1+((a.gear.level||1)-1)*.006+(a.blessing?.35:0);
-  if(guard){damage*=Math.max(.09,.27-(b.gear.guard||0));this.signal('block');}
+  if(guard){damage*=Math.max(.09,(readGuard?.15:.27)-(b.gear.guard||0));this.signal('block');}
   else this.signal(critical?'critical':'hit');
   if(b.barrier){b.barrier--;damage*=.27;this.popup('БАРЬЕР',b);}
   if(b.auraShield){damage*=.63;}
   b.hp=Math.max(0,b.hp-damage);
   const knock=(hit.heavy?8.1:4.3)+(critical?2.2:0);
-  b.vx=a.dir*knock/b.rig.mass;
+  b.vx=a.dir*knock*(readGuard?.43:hit.shove||1)/b.rig.mass;
+  if(readGuard)b.patternUntil=b.openingUntil=Math.max(b.openingUntil||0,b.age+36);
   if(!guard){
    if(b.action&&!b.action.armor)b.action=null;
    const amount=(hit.heavy?22:12)+(critical?5:0);
@@ -191,7 +198,7 @@ export class Battle{
   if(critical)this.popup('КРИТИЧЕСКИЙ УДАР',b);
   else if(counter)this.popup('КОНТРАТАКА',b);
   else if(guard)this.popup('БЛОК',b);
-  return true;
+  return !guard;
  }
  projectile(f,opts={}){
   const from=f.x+f.dir*(opts.offset??53);
@@ -237,11 +244,16 @@ export class Battle{
    m.fired=true;this.cast(a,b,m.id);
   }
   if(!m.damage||m.hit)return;
-  const shape=strike(a,m);
-  const target=hurts(b).find(v=>intersect(v,shape));
+  const zones=hurts(b);
+  let shape=strike(a,m);
+  let target=zones.find(v=>intersect(v,shape));
+  if(!target&&m.low&&m.part==='head'){
+   shape=strike(a,m,true);
+   target=zones.find(v=>intersect(v,shape));
+  }
   if(!target)return;
   m.hit=true;
-  this.hit(a,b,m,{...target,x:(target.x+shape.x)/2,y:(target.y+shape.y)/2});
+  m.connected=this.hit(a,b,m,{...target,x:(target.x+shape.x)/2,y:(target.y+shape.y)/2});
  }
  effects(){
   for(const e of this.echoes){

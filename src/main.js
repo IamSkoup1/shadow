@@ -2,6 +2,7 @@ import './style.css';
 import {acts,campaign,hero,roster,findFighter,roles,trials,modes,arenaArt} from './world.js';
 import {gear,item,categories,rarities,branches,skills,effectLabels,charms,controls,controlLabels,achievements,load,store,normalize,level,points,unlocked,openAct,build,award,xpStep} from './progress.js';
 import {Battle,ranks,winsRequired} from './battle.js';
+import {opponentDifficulty} from './ai.js';
 import {asset,draw,portrait,updateHud} from './view.js';
 import {commands} from './moves.js';
 import {Sound} from './audio.js';
@@ -156,7 +157,7 @@ function makeConfig(mode,op,extra={}){
   return all[Math.floor(Math.random()*all.length)].id;
  }):progress.equipped;
  const {difficulty:bonus=0,...options}=extra;
- const difficulty=mode==='training'?1:Math.min(6,.62+op.act*.51+(op.order??0)*.1+(op.boss?.45:0)+(mode==='eclipse'?1.35:0)+bonus);
+ const difficulty=opponentDifficulty(op,mode,bonus);
  return {mode,enemy:op,player:hero,arena:op,difficulty,gear:build(progress,ids),settings:progress.settings,form:progress.form,eclipse:mode==='eclipse'||mode==='spirits',...options};
 }
 function prepare(cfg){open({kind:'prepare',cfg});}
