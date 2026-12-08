@@ -150,7 +150,8 @@ export function updateHud(el,b){
   const bar=el.querySelector('.'+cls+' .health > i');
   bar.style.transform='scaleX('+Math.max(0,f.hp/f.maxHp)+')';
   el.querySelector('.'+cls+' .energy > i').style.transform='scaleX('+f.energy/100+')';
-  set('.'+cls+' .round-wins','◆ '.repeat(f.player?b.wins:b.losses)+'◇ '.repeat(2-(f.player?b.wins:b.losses)));
+  const won=f.player?b.wins:b.losses;
+  set('.'+cls+' .round-wins',('◆ '.repeat(won)+'◇ '.repeat(Math.max(0,b.winsRequired-won))).trimEnd());
  }
  set('.timer',String(Math.max(0,Math.ceil(b.time))).padStart(2,'0'));set('.style-rank',ranks[rank(b.score)]);
 }

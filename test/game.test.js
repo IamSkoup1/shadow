@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Battle} from '../src/battle.js';
+import {Battle,winsRequired} from '../src/battle.js';
 import {hero,campaign,trials} from '../src/world.js';
 import {gear,skills,load,normalize,build,award,unlocked,openAct,level} from '../src/progress.js';
 import {pose,motion} from '../src/rig.js';
@@ -71,7 +71,23 @@ test('magic archetypes, rig states and three phase final encounter',()=>{
  assert.equal(b.enemy.phase,2);assert.ok(b.player.blessing);
  for(const op of campaign)assert.ok(pose(match(op).enemy).circles.length>=4);
 });
-test('all campaign opponents complete two winning rounds with simulated input',()=>{
+test('each match ends when either side reaches the required number of rounds',()=>{
+ for(const [id,target] of [['cheezi',3],['janja',4],['reirei',4],['makuu',4],['kion',5],['scar',6]]){
+  const enemy=campaign.find(o=>o.id===id);
+  for(const win of [true,false]){
+   const b=match(enemy);
+   assert.equal(b.winsRequired,target,id);
+   for(let i=1;i<=2*target-1;i++){
+    b.endRound(i%2===1?win:!win);
+    b.next();
+    assert.equal(b.stage,i===2*target-1?'done':'ready',id);
+   }
+   assert.equal(win?b.wins:b.losses,target,id);
+  }
+ }
+ assert.equal(winsRequired({mode:'training',enemy:campaign[0]}),0);
+});
+test('all campaign opponents reach their win targets with simulated input',()=>{
  const p=progress();
  assert.equal(campaign.length,26);assert.equal(gear.length,70);assert.equal(skills.length,30);
  assert.equal(unlocked(p,campaign[1]),false);
@@ -89,8 +105,8 @@ test('all campaign opponents complete two winning rounds with simulated input',(
   const config={mode:'campaign',enemy:op,player:hero,arena:op,difficulty:.62+op.act*.51+op.order*.1+(op.boss?.45:0),gear:build(p)};
   const b=play(new Battle(config,()=>{},()=>.43),bot);
   assert.equal(b.stage,'done',op.id);
-  assert.equal(b.wins,2,op.id+' rounds '+b.wins+':'+b.losses);
-  award(p,config,{win:true,style:3,hits:b.hits,wins:2});
+  assert.equal(b.wins,winsRequired(config),op.id+' rounds '+b.wins+':'+b.losses);
+  award(p,config,{win:true,style:3,hits:b.hits,wins:b.wins});
   i++;
  }
  assert.equal(i,26);assert.equal(level(p),50);assert.equal(openAct(p),4);

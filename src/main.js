@@ -1,7 +1,7 @@
 import './style.css';
 import {acts,campaign,hero,roster,findFighter,roles,trials,modes,arenaArt} from './world.js';
 import {gear,item,categories,rarities,branches,skills,effectLabels,charms,controls,controlLabels,achievements,load,store,normalize,level,points,unlocked,openAct,build,award,xpStep} from './progress.js';
-import {Battle,ranks} from './battle.js';
+import {Battle,ranks,winsRequired} from './battle.js';
 import {asset,draw,portrait,updateHud} from './view.js';
 import {commands} from './moves.js';
 import {Sound} from './audio.js';
@@ -23,6 +23,7 @@ const num=n=>n.toLocaleString('ru-RU');
 const img=(name)=>asset('art/'+name+'.webp');
 const roman=i=>acts[i].numeral;
 const sign=(n)=>n?('+'+num(n)):'0';
+const roundRule=target=>target?'ДО '+target+' ПОБЕД':'ТРЕНИРОВКА';
 const escapeHtml=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const keyText=k=>k?.replace(/^Key|^Digit/,'').replace('Space','Пробел').replace('ArrowUp','↑').replace('ArrowDown','↓').replace('ArrowLeft','←').replace('ArrowRight','→')||'';
 const kbd=k=>'<kbd>'+keyText(progress.settings.keys[k])+'</kbd>';
@@ -116,7 +117,7 @@ function modalHtml(){
   const story=cfg.mode==='campaign'||cfg.mode==='eclipse';
  const d=(e.level??xp())-xp()-(cfg.gear.damage||0)*14-(cfg.gear.defense||0)*12;
   const diff=cfg.mode==='training'?'Тренировка':d>5?'Высокая':d>1?'Выше средней':d<-5?'Низкая':'Умеренная';
-  return dialog(e.name,'<div class="versus" style="--arena:url('+img(arenaArt(cfg.arena))+')"><span class="eyebrow">'+cfg.arena.arena+'</span><div class="versus-cards"><div>'+art(p,230,110,1,cfg.form==='gold')+'<b>'+p.name+'</b></div><strong>VS</strong><div>'+art(e,230,110,-1)+'<b>'+e.name+'</b></div></div></div><div class="dialog-body"><span class="eyebrow">'+diff+' · '+(cfg.rules?.time||99)+' СЕК · ДО 2 ПОБЕД</span><h2>'+e.name+'</h2>'+(story?'<p class="quote">«'+e.line+'»</p>':'')+((e.special||cfg.rules?.rule)?'<p>'+[cfg.rules?.rule,e.special].filter(Boolean).join(' · ')+'</p>':'')+btn('На арену','launch','gold')+'</div>','prepare');
+  return dialog(e.name,'<div class="versus" style="--arena:url('+img(arenaArt(cfg.arena))+')"><span class="eyebrow">'+cfg.arena.arena+'</span><div class="versus-cards"><div>'+art(p,230,110,1,cfg.form==='gold')+'<b>'+p.name+'</b></div><strong>VS</strong><div>'+art(e,230,110,-1)+'<b>'+e.name+'</b></div></div></div><div class="dialog-body"><span class="eyebrow">'+diff+' · '+(cfg.rules?.time||99)+' СЕК · '+roundRule(winsRequired(cfg))+'</span><h2>'+e.name+'</h2>'+(story?'<p class="quote">«'+e.line+'»</p>':'')+((e.special||cfg.rules?.rule)?'<p>'+[cfg.rules?.rule,e.special].filter(Boolean).join(' · ')+'</p>':'')+btn('На арену','launch','gold')+'</div>','prepare');
  }
  if(modal.kind==='item'){
   const g=modal.g,own=progress.owned[g.id],using=progress.equipped.includes(g.id),upgrade=90+(own?.rank||0)*74+g.tier*18;
@@ -303,12 +304,13 @@ window.addEventListener('keydown',ev=>{
 });
 window.addEventListener('keyup',ev=>{if(battle){const k=Object.keys(controls).find(key=>progress.settings.keys[key]===ev.code);if(k)battle.release(k);}});
 window.addEventListener('blur',()=>battle?.clearInput());
-function hudFighter(f,cls){
- return '<div class="fighter-hud '+cls+'"><span class="name">'+f.name+'</span><div class="health"><i></i></div><div class="energy"><i></i></div><small class="round-wins">◇ ◇</small></div>';
+function hudFighter(f,cls,target){
+ return '<div class="fighter-hud '+cls+'"><span class="name">'+f.name+'</span><div class="health"><i></i></div><div class="energy"><i></i></div><small class="round-wins">'+('◇ '.repeat(target).trimEnd())+'</small></div>';
 }
 function launch(cfg){
  audio.enable();modal=null;scrollTo(0,0);
- app.innerHTML='<main class="battle-page"><div class="battle-top"><span>'+cfg.arena.arena+'</span>'+btn('Пауза','pause','outlined')+'</div><section class="arena"><canvas id="battle" aria-label="Боевая арена"></canvas><div class="hud">'+hudFighter(cfg.player,'player')+'<div class="clock"><span class="timer">'+(cfg.rules?.time??99)+'</span><small>РАУНД <b id="round">1</b></small></div>'+hudFighter(cfg.enemy,'enemy')+'</div><div class="battle-banner"><b>РАУНД 1</b><small></small></div><div class="match-style"><small>СТИЛЬ</small> <b class="style-rank">Пассивный</b></div><div class="battle-overlay" hidden></div></section><div class="keyboard-hints"><span>'+kbd('left')+kbd('right')+' Ходьба</span><span>'+kbd('jump')+kbd('duck')+' Прыжок / стойка</span><span>'+kbd('light')+kbd('heavy')+' Атаки</span><span>'+kbd('ranged')+kbd('magic')+' Импульс / магия</span><span>'+kbd('dodge')+' Уклонение</span></div><div class="touch-controls"><div class="stick" aria-label="Восьмипозиционный джойстик"><i></i></div><div class="touch-actions">'+[['dodge','↝','Уклонение'],['ranged','◈','Импульс'],['magic','✦','Магия'],['light','J','Лёгкая атака'],['heavy','K','Тяжёлая атака']].map(([k,s,l])=>'<button data-touch="'+k+'" aria-label="'+l+'">'+s+'</button>').join('')+'</div></div></main>';
+ const target=winsRequired(cfg);
+ app.innerHTML='<main class="battle-page"><div class="battle-top"><span>'+cfg.arena.arena+'</span>'+btn('Пауза','pause','outlined')+'</div><section class="arena"><canvas id="battle" aria-label="Боевая арена"></canvas><div class="hud">'+hudFighter(cfg.player,'player',target)+'<div class="clock"><span class="timer">'+(cfg.rules?.time??99)+'</span><small>РАУНД <b id="round">1</b></small></div>'+hudFighter(cfg.enemy,'enemy',target)+'</div><div class="battle-banner"><b>РАУНД 1</b><small></small></div><div class="match-style"><small>СТИЛЬ</small> <b class="style-rank">Пассивный</b></div><div class="battle-overlay" hidden></div></section><div class="keyboard-hints"><span>'+kbd('left')+kbd('right')+' Ходьба</span><span>'+kbd('jump')+kbd('duck')+' Прыжок / стойка</span><span>'+kbd('light')+kbd('heavy')+' Атаки</span><span>'+kbd('ranged')+kbd('magic')+' Импульс / магия</span><span>'+kbd('dodge')+' Уклонение</span></div><div class="touch-controls"><div class="stick" aria-label="Восьмипозиционный джойстик"><i></i></div><div class="touch-actions">'+[['dodge','↝','Уклонение'],['ranged','◈','Импульс'],['magic','✦','Магия'],['light','J','Лёгкая атака'],['heavy','K','Тяжёлая атака']].map(([k,s,l])=>'<button data-touch="'+k+'" aria-label="'+l+'">'+s+'</button>').join('')+'</div></div></main>';
  const canvas=document.querySelector('#battle');
  const fullscreenButton=document.fullscreenEnabled?btn('На весь экран','fullscreen','outlined'):'';
  app.querySelector('.battle-top').lastElementChild.insertAdjacentHTML('beforebegin',fullscreenButton);
@@ -331,7 +333,7 @@ function launch(cfg){
  const cue=(key,v)=>{
   const op=cfg.enemy;
   if(key==='result'){finish(cfg,v);return;}
-  if(key==='round'){const r=document.querySelector('#round');if(r)r.textContent=v;show('РАУНД '+v,'ДО ДВУХ ПОБЕД',970);audio.play('round');}
+  if(key==='round'){const r=document.querySelector('#round');if(r)r.textContent=v;show('РАУНД '+v,roundRule(target),970);audio.play('round');}
   else if(key==='fight'){show('БОЙ!',null,540);audio.play('start');}
   else if(key==='warning'){show(v||'ТЕНЬ НАДВИГАЕТСЯ','ПРИГОТОВЬТЕСЬ УКЛОНИТЬСЯ',850);audio.play(op.id==='kion'?'roar':'warning');}
   else if(key==='phase'){if(v===2)audio.scene('final','fire');}

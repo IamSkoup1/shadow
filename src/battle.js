@@ -7,9 +7,16 @@ export const rank=score=>rankAt.filter(v=>score>=v).length-1;
 const intersect=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2<(a.r+b.r)**2;
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const attacks=['light','heavy','ranged','magic','dodge'];
+export function winsRequired({mode,enemy}){
+ if(mode==='training')return 0;
+ if(!enemy.boss)return 3;
+ if(enemy.id==='scar')return 6;
+ return enemy.act<3?4:5;
+}
 export class Battle{
  constructor(cfg, signal=()=>{}, random=Math.random){
   this.cfg=cfg; this.signal=signal; this.random=random;
+  this.winsRequired=winsRequired(cfg);
   this.settings=cfg.settings||{};
   this.left=cfg.rules?.narrow?265:112;this.right=1200-this.left;
   this.ground=430;this.age=0;this.time=cfg.rules?.time??99;this.round=1;
@@ -309,9 +316,9 @@ export class Battle{
   this.stage='between';this.delay=126;this.signal('endRound',win);
  }
  next(){
-  if(this.wins===2||this.losses===2){
+  if(this.winsRequired&&(this.wins>=this.winsRequired||this.losses>=this.winsRequired)){
    this.stage='done';
-   this.signal('result',{win:this.wins===2,wins:this.wins,losses:this.losses,hits:this.hits,style:rank(this.score),hp:this.player.hp/this.player.maxHp});
+   this.signal('result',{win:this.wins>=this.winsRequired,wins:this.wins,losses:this.losses,hits:this.hits,style:rank(this.score),hp:this.player.hp/this.player.maxHp});
    return;
   }
   this.round++;this.player=this.fighter(this.cfg.player,true);this.enemy=this.fighter(this.cfg.enemy,false);
@@ -322,4 +329,3 @@ export class Battle{
   this.stage='ready';this.delay=84;this.signal('round',this.round);
  }
 }
-
