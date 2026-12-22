@@ -49,19 +49,20 @@ export const charms=[
 
 export const controls={left:'KeyA',right:'KeyD',jump:'KeyW',duck:'KeyS',light:'KeyJ',heavy:'KeyK',ranged:'KeyL',magic:'KeyU',dodge:'Space',pause:'Escape'};
 export const controlLabels={left:'Влево',right:'Вправо',jump:'Прыжок',duck:'Пригнуться',light:'Лёгкая атака',heavy:'Тяжёлая атака',ranged:'Дальний импульс',magic:'Магия',dodge:'Уклонение',pause:'Пауза'};
+const defeated=(p,id)=>p.wins.includes(id)&&!p.skipped.campaign.includes(id);
 export const achievements=[
- ['first','Первый след','Выиграйте первый сюжетный бой.',p=>p.wins.length>=1,125],
- ['pack','Конец охоты','Победите Джанджу.',p=>p.wins.includes('janja'),250],
- ['river','Испытание реки','Победите Маку.',p=>p.wins.includes('makuu'),400],
- ['friends','Снова вместе','Верните Львиной Охране свободу.',p=>p.wins.includes('kion'),500],
- ['sun','Первый свет','Разрушьте источник тени.',p=>p.wins.includes('scar'),1000],
+ ['first','Первый след','Выиграйте первый сюжетный бой.',p=>p.wins.length>p.skipped.campaign.length,125],
+ ['pack','Конец охоты','Победите Джанджу.',p=>defeated(p,'janja'),250],
+ ['river','Испытание реки','Победите Маку.',p=>defeated(p,'makuu'),400],
+ ['friends','Снова вместе','Верните Львиной Охране свободу.',p=>defeated(p,'kion'),500],
+ ['sun','Первый свет','Разрушьте источник тени.',p=>defeated(p,'scar'),1000],
  ['style','Ветер на лапах','Достигните легендарного стиля.',p=>p.stats.style>=5,350],
  ['collection','Коллекционер','Соберите 12 предметов.',p=>Object.keys(p.owned).length>=12,375],
  ['hundred','Лапы быстрее ветра','Попадите по противникам 100 раз.',p=>p.stats.hits>=100,240],
  ['trial','На любых условиях','Выиграйте 4 разных испытания.',p=>Object.keys(p.modes.challenge||{}).length>=4,350]
 ];
 const KEY='fuli-savanna-v1';
-const newProgress=()=>({version:2,xp:0,coins:360,stones:0,shards:12,owned:Object.fromEntries(categories.map((_,i)=>[i+'-0',{rank:0,charms:[]}])),equipped:categories.map((_,i)=>i+'-0'),skills:[],wins:[],replays:{},eclipse:[],modes:{},claimed:[],form:'shadow',intro:false,stats:{fights:0,victories:0,hits:0,style:0,rounds:0},settings:{challenge:1,builtInMusic:true,music:.58,sfx:.64,ambience:.42,quality:'high',particles:true,lighting:true,scale:1,keys:{...controls}}});
+const newProgress=()=>({version:2,xp:0,coins:360,stones:0,shards:12,owned:Object.fromEntries(categories.map((_,i)=>[i+'-0',{rank:0,charms:[]}])),equipped:categories.map((_,i)=>i+'-0'),skills:[],wins:[],replays:{},eclipse:[],skipped:{campaign:[],eclipse:[]},modes:{},claimed:[],form:'shadow',intro:false,stats:{fights:0,victories:0,hits:0,style:0,rounds:0},settings:{challenge:1,builtInMusic:true,music:.58,sfx:.64,ambience:.42,quality:'high',particles:true,lighting:true,scale:1,keys:{...controls}}});
 export const xpStep=150;
 export const level=p=>Math.min(50,1+Math.floor(p.xp/xpStep));
 export const points=p=>level(p)-1-p.skills.length;
@@ -79,6 +80,8 @@ export function normalize(data){
   const ids=(a,valid)=>Array.isArray(a)?[...new Set(a.filter(x=>valid.includes(x)))]:[];
   const opponents=campaign.map(o=>o.id);
   p.wins=ids(data.wins,opponents); p.eclipse=ids(data.eclipse,opponents);
+  p.skipped.campaign=ids(data.skipped?.campaign,p.wins);
+  p.skipped.eclipse=ids(data.skipped?.eclipse,p.eclipse);
   p.skills=ids(data.skills,skills.map(x=>x.id)).slice(0,level(p)-1);
   p.claimed=ids(data.claimed,achievements.map(x=>x[0]));
   p.intro=Boolean(data.intro); p.form=p.wins.includes('scar')&&data.form==='gold'?'gold':'shadow';
@@ -128,20 +131,46 @@ export function build(p,ids=p.equipped){
   if(out.claw===3)add('counter',.13);
   return out;
 }
+// wins and eclipse are the original lists of cleared encounters. A skipped
+// encounter stays replayable, but is not a combat victory until actually won.
+export function canSkip(p,{mode,enemy}){
+  if(mode!=='campaign'&&mode!=='eclipse')return false;
+  const op=campaign[enemy?.ix];
+  if(!op||op.id!==enemy.id)return false;
+  const eclipse=mode==='eclipse';
+  return unlocked(p,op,eclipse)&&!(eclipse?p.eclipse:p.wins).includes(op.id);
+}
+
+export function previewSkip(p,config){
+  if(!canSkip(p,config))return null;
+  const next=structuredClone(p);
+  const reward=grant(next,config,{win:true,style:0},true);
+  return {next,reward};
+}
+
 export function award(p,config,res){
+  return grant(p,config,res,false);
+}
+
+function grant(p,config,res,skipped){
   const summary={coins:0,xp:0,stones:0,shards:0,loot:null,levelBefore:level(p)};
   if(config.mode==='training')return summary;
-  p.stats.fights++;p.stats.rounds+=res.wins;p.stats.hits+=res.hits;p.stats.style=Math.max(p.stats.style,res.style);
+  if(!skipped){
+    p.stats.fights++;p.stats.rounds+=res.wins;p.stats.hits+=res.hits;p.stats.style=Math.max(p.stats.style,res.style);
+  }
   const op=config.enemy;
   if(res.win){
-    p.stats.victories++;
+    if(!skipped)p.stats.victories++;
     const main=config.mode==='campaign'||config.mode==='eclipse';
     const winList=config.mode==='eclipse'?p.eclipse:p.wins;
     const first=main&&!winList.includes(op.id);
     if(first)winList.push(op.id);
+    if(skipped)p.skipped[config.mode].push(op.id);
+    else if(main)p.skipped[config.mode]=p.skipped[config.mode].filter(id=>id!==op.id);
     summary.coins=Math.round((240+op.act*94+(op.boss?345:0)+(first?165:0)+(config.chain||0)*16)*(1+res.style*.07));
     summary.xp=first&&config.mode==='campaign'?(op.boss?((op.act+1)*1500-(op.act===4?150:0))-p.xp:Math.max(180,(op.level+1)*xpStep-p.xp)):110+op.act*32;
-    summary.xp=Math.max(0,summary.xp);
+    // Even a player already above the act's target gets experience for its boss.
+    if(summary.xp<=0)summary.xp=110+op.act*32;
     summary.shards=op.boss?24:8+op.act*3;
     summary.stones=op.boss?2:res.style===5?1:0;
     if(op.boss&&main&&!first){

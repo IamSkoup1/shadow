@@ -1,6 +1,6 @@
 import './style.css';
 import {acts,campaign,hero,roster,findFighter,roles,trials,modes,arenaArt} from './world.js';
-import {gear,item,categories,rarities,branches,skills,effectLabels,charms,controls,controlLabels,achievements,load,store,resetProgress,normalize,level,points,unlocked,openAct,build,award,xpStep} from './progress.js';
+import {gear,item,categories,rarities,branches,skills,effectLabels,charms,controls,controlLabels,achievements,load,store,resetProgress,normalize,level,points,unlocked,openAct,build,award,canSkip,previewSkip,xpStep} from './progress.js';
 import {Battle,ranks,winsRequired} from './battle.js';
 import {opponentDifficulty} from './ai.js';
 import {asset,draw,portrait,updateHud} from './view.js';
@@ -46,7 +46,7 @@ const heading=(eyebrow,title,copy='')=>'<div class="section-head"><span class="e
 const panelLink=(label,action,sub,body,style)=>'<button class="panel-link '+style+'" data-act="'+action+'"><span class="panel-content"><span class="eyebrow">'+sub+'</span><strong>'+label+'</strong><span class="panel-body">'+body+'</span></span><span class="panel-arrow">↗</span></button>';
 function home(){
  const op=readyMain(),a=acts[op.act],finished=beaten()===campaign.length;
- return '<main class="home"><section class="hero"><div class="hero-scene"></div><div class="hero-creature"></div><div class="hero-filter"></div><div class="motes">'+Array.from({length:22},(_,i)=>'<i style="--x:'+((i*307)%100)+'%;--y:'+(39+i*19%61)+'%;--d:'+(4+i%8)+'s;--lag:-'+i*1.13+'s"></i>').join('')+'</div><div class="hero-content"><div class="eyebrow hero-act"><i></i> '+(finished?'КАМПАНИЯ ЗАВЕРШЕНА':'АКТ '+a.numeral+' · '+a.title.toUpperCase())+'</div><h1>FULI</h1><h2>SHADOWS OF<br>THE SAVANNA</h2><div class="hero-divider"><span></span>◆<span></span></div><p>Саванна теряет свет. Фули идёт по следу тени.</p><div class="hero-actions">'+btn(finished?'Испытать затмение':beaten()?'Продолжить путь':'Начать путь','continue','gold')+btn('Тренировка','training','outlined')+'</div></div><div class="hero-index"><span>◈</span><div><small>САВАННА</small><b>'+a.region+'</b></div></div><div class="hero-bottom"></div></section><section class="home-content"><div class="row-head"><div><span class="eyebrow">САВАННА</span><h2>Ваш путь</h2></div><button class="sub-link" data-act="stats"><span class="mini-diamond">◇</span> '+beaten()+' / '+campaign.length+' ПОБЕД <span>↗</span></button></div><div class="home-panels">'+
+ return '<main class="home"><section class="hero"><div class="hero-scene"></div><div class="hero-creature"></div><div class="hero-filter"></div><div class="motes">'+Array.from({length:22},(_,i)=>'<i style="--x:'+((i*307)%100)+'%;--y:'+(39+i*19%61)+'%;--d:'+(4+i%8)+'s;--lag:-'+i*1.13+'s"></i>').join('')+'</div><div class="hero-content"><div class="eyebrow hero-act"><i></i> '+(finished?'КАМПАНИЯ ЗАВЕРШЕНА':'АКТ '+a.numeral+' · '+a.title.toUpperCase())+'</div><h1>FULI</h1><h2>SHADOWS OF<br>THE SAVANNA</h2><div class="hero-divider"><span></span>◆<span></span></div><p>Саванна теряет свет. Фули идёт по следу тени.</p><div class="hero-actions">'+btn(finished?'Испытать затмение':beaten()?'Продолжить путь':'Начать путь','continue','gold')+btn('Тренировка','training','outlined')+'</div></div><div class="hero-index"><span>◈</span><div><small>САВАННА</small><b>'+a.region+'</b></div></div><div class="hero-bottom"></div></section><section class="home-content"><div class="row-head"><div><span class="eyebrow">САВАННА</span><h2>Ваш путь</h2></div><button class="sub-link" data-act="stats"><span class="mini-diamond">◇</span> '+beaten()+' / '+campaign.length+' ПРОЙДЕНО <span>↗</span></button></div><div class="home-panels">'+
  panelLink('Карта саванны','map','КАМПАНИЯ','Откройте следующий рубеж','map-tile')+
  panelLink('Арсенал','gear','СНАРЯЖЕНИЕ','Реликвии, навыки и зачарования','gear-tile')+
  panelLink('Испытания','modes','БОЕВЫЕ РЕЖИМЫ','Турниры, дуэли и выживание','mode-tile')+'</div></section></main>';
@@ -54,9 +54,9 @@ function home(){
 function worldMap(){
  const act=actOf(), list=campaign.filter(c=>c.act===actIndex);
  const wins=eclipse?progress.eclipse:progress.wins;
- return '<main class="screen map-page">'+heading(eclipse?'ЗАТМЕНИЕ':'КАМПАНИЯ','Карта саванны',eclipse?'Пройдите знакомые земли под новым небом.':'Победите соперников акта, чтобы открыть путь к боссу.')+'<div class="switchbar">'+btn('Кампания','normal',!eclipse?'current':'')+btn('Затмение','eclipse',eclipse?'current':'',!progress.wins.includes('scar'))+'</div><div class="map-grid"><div class="cartography"><div class="map-legend"><span class="eyebrow">ЗЕМЛИ ПРАЙДА И ЗАПРЕДЕЛЬЕ</span><small>СЕВЕР ↑</small></div><svg viewBox="0 0 1000 410" preserveAspectRatio="none" aria-hidden="true"><path d="M220 246 Q300 255 360 168 T510 262 T670 168 T820 98"/></svg>'+acts.map((a,i)=>'<button class="map-node '+(i===actIndex?'current':'')+'" style="left:'+a.xy[0]+'%;top:'+a.xy[1]+'%;--tone:'+a.tone+'" data-act="region:'+i+'" aria-label="Акт '+a.numeral+' '+a.title+'"><span>'+a.numeral+'</span><b>'+a.region+'</b></button>').join('')+'<div class="map-compass">✥</div></div><section class="quest panel" style="--tone:'+act.tone+'"><div class="quest-head"><span class="eyebrow">АКТ '+act.numeral+' · УР. '+(actIndex*10+1)+'–'+(actIndex*10+10)+'</span><h2>'+act.title+'</h2><p>'+act.scene+'</p></div><div class="quest-list">'+list.map(c=>{
-  const open=unlocked(progress,c,eclipse);
-  return '<button class="encounter '+(c.boss?'boss':'')+'" data-act="prepare:'+c.id+'" '+(!open?'disabled':'')+'><span class="quest-icon">'+(wins.includes(c.id)?'✓':!open?'◇':c.boss?'✦':'◆')+'</span><span><b>'+c.name+'</b><small>'+c.arena+'</small></span><span>'+c.level+'</span></button>';
+ return '<main class="screen map-page">'+heading(eclipse?'ЗАТМЕНИЕ':'КАМПАНИЯ','Карта саванны',eclipse?'Пройдите знакомые земли под новым небом.':'Пройдите соперников акта, чтобы открыть путь к боссу.')+'<div class="switchbar">'+btn('Кампания','normal',!eclipse?'current':'')+btn('Затмение','eclipse',eclipse?'current':'',!progress.wins.includes('scar'))+'</div><div class="map-grid"><div class="cartography"><div class="map-legend"><span class="eyebrow">ЗЕМЛИ ПРАЙДА И ЗАПРЕДЕЛЬЕ</span><small>СЕВЕР ↑</small></div><svg viewBox="0 0 1000 410" preserveAspectRatio="none" aria-hidden="true"><path d="M220 246 Q300 255 360 168 T510 262 T670 168 T820 98"/></svg>'+acts.map((a,i)=>'<button class="map-node '+(i===actIndex?'current':'')+'" style="left:'+a.xy[0]+'%;top:'+a.xy[1]+'%;--tone:'+a.tone+'" data-act="region:'+i+'" aria-label="Акт '+a.numeral+' '+a.title+'"><span>'+a.numeral+'</span><b>'+a.region+'</b></button>').join('')+'<div class="map-compass">✥</div></div><section class="quest panel" style="--tone:'+act.tone+'"><div class="quest-head"><span class="eyebrow">АКТ '+act.numeral+' · УР. '+(actIndex*10+1)+'–'+(actIndex*10+10)+'</span><h2>'+act.title+'</h2><p>'+act.scene+'</p></div><div class="quest-list">'+list.map(c=>{
+  const open=unlocked(progress,c,eclipse), skipped=progress.skipped[eclipse?'eclipse':'campaign'].includes(c.id);
+  return '<button class="encounter '+(c.boss?'boss':'')+'" data-act="prepare:'+c.id+'" '+(!open?'disabled':'')+'><span class="quest-icon">'+(skipped?'↷':wins.includes(c.id)?'✓':!open?'◇':c.boss?'✦':'◆')+'</span><span><b>'+c.name+'</b><small>'+(skipped?'Пропущено · ':'')+c.arena+'</small></span><span>'+c.level+'</span></button>';
  }).join('')+'</div></section></div></main>';
 }
 function itemArt(g){
@@ -85,7 +85,7 @@ function codex(){
  return '<main class="screen">'+heading('ОБИТАТЕЛИ САВАННЫ','Бестиарий')+'<div class="codex-grid"><div class="fighter-list panel">'+roster.map((o,i)=>'<button class="'+(i===bestIndex?'selected':'')+'" data-act="codex:'+i+'" '+(o.id!=='fuli'&&!unlocked(progress,o)&&!progress.wins.includes('scar')?'disabled':'')+'>'+o.name+'</button>').join('')+'</div><div class="codex-bio" style="--arena:url('+img(arenaArt(c))+')">'+(discovered?art(c,500,260,1,c.id==='fuli'&&progress.form==='gold'):'')+'<span class="eyebrow">'+(c.id==='fuli'?'ГЕПАРД · ГЕРОИНЯ':'АКТ '+roman(c.act)+' · '+roles[c.ai])+'</span><h2>'+c.name+'</h2><p>'+(c.line||'Самая быстрая в первоначальной Львиной Охране. После пробуждения источника тьмы её силуэт остался без тела.')+'</p>'+(c.special?'<p>Способность · '+c.special+'</p>':'')+'</div></div></main>';
 }
 function stats(){
- const rows=[['Поединки',progress.stats.fights],['Победы',progress.stats.victories],['Выигранные раунды',progress.stats.rounds],['Попадания',progress.stats.hits],['Лучший стиль',ranks[progress.stats.style]],['Сюжетные победы',beaten()+' / '+campaign.length],['Затмение',progress.eclipse.length+' / '+campaign.length]];
+ const rows=[['Поединки',progress.stats.fights],['Победы',progress.stats.victories],['Выигранные раунды',progress.stats.rounds],['Попадания',progress.stats.hits],['Лучший стиль',ranks[progress.stats.style]],['Кампания',beaten()+' / '+campaign.length],['Пропущено в кампании',progress.skipped.campaign.length],['Затмение',progress.eclipse.length+' / '+campaign.length]];
  return '<main class="screen">'+heading('ХРОНИКИ','Статистика и достижения')+'<div class="stats-grid"><section class="panel stats-card"><h2>Летопись Фули</h2>'+rows.map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('')+'</section><section class="panel stats-card"><h2>Достижения</h2>'+achievements.map(([id,n,d,check,reward])=>'<div><span><b>'+n+'</b><small>'+d+'</small></span>'+btn(progress.claimed.includes(id)?'Получено':'◉ '+reward,'claim:'+id,'outlined',!check(progress)||progress.claimed.includes(id))+'</div>').join('')+'</section></div></main>';
 }
 const musicPanel=musicLibrary(app,audio,msg,save);
@@ -136,13 +136,23 @@ function modalHtml(){
   const a=acts[modal.act];
   return dialog(a.hook,'<div class="story-art" style="--arena:url('+img('arena-'+modal.act)+')"></div><div class="dialog-body"><span class="eyebrow">АКТ '+a.numeral+'</span><h2>'+(modal.ending?(modal.act===4?'Рассвет над саванной':'Источник угас'):a.hook)+'</h2><p>'+(modal.ending?a.close:a.scene)+'</p>'+(!modal.ending&&modal.act===0?chooseDifficulty():'')+btn(modal.ending?'Продолжить':'К поединку','storynext','gold')+'</div>','story');
  }
+ if(modal.kind==='skip'){
+  const {cfg,reward}=modal;
+  return dialog('Пропустить противника?', '<div class="dialog-body">'+
+   '<span class="eyebrow">'+cfg.enemy.name+' · '+(cfg.mode==='eclipse'?'Затмение':'Кампания')+'</span>'+
+   '<h2>Пропустить противника?</h2>'+
+   '<p>Вы продолжите путь и получите награду за первое прохождение без бонуса за стиль.</p>'+
+   rewardPanel(reward)+
+   '<p>Пропуск не засчитывается как победа. За боевыми достижениями можно вернуться на карту и выиграть этот бой.</p>'+
+   '<div class="dialog-actions">'+btn('Назад','close','outlined')+btn('Пропустить и получить награду','confirmSkip','gold')+'</div></div>');
+ }
  if(modal.kind==='prepare'){
   const cfg=modal.cfg,e=cfg.enemy,p=cfg.player;
   const story=cfg.mode==='campaign'||cfg.mode==='eclipse';
  const rating=forecast(cfg);
  const diff=cfg.mode==='training'?'Тренировка':'<strong class="risk risk'+rating.index+'" style="background:'+rating.color+'">'+rating.label+'</strong> · Режим «'+difficulties[progress.settings.challenge].name+'»';
  const hint=({janja:'Когда приближается стая, уходите в перекат.',reirei:'Первая атака рассеивает двойника. Меняйте связки.',makuu:'Перепрыгните низкую волну.',bunga:'Отойдите от переката и отвечайте на выходе.',beshte:'Прыгайте через волны от шагов.',ono:'Уходите от вихря за спину и бейте вверх.',kion:'Пригнитесь под рыком. Ветер слабее у земли.',scar:'Уклоняйтесь от огня. Выходите из меток, перепрыгивайте низкую волну.'})[e.id];
-  return dialog(e.name,'<div class="versus" style="--arena:url('+img(arenaArt(cfg.arena))+')"><span class="eyebrow">'+cfg.arena.arena+'</span><div class="versus-cards"><div>'+art(p,230,110,1,cfg.form==='gold')+'<b>'+p.name+'</b></div><strong>VS</strong><div>'+art(e,230,110,-1)+'<b>'+e.name+'</b></div></div></div><div class="dialog-body"><span class="eyebrow">'+diff+' · '+(cfg.rules?.time||99)+' СЕК · '+roundRule(winsRequired(cfg))+'</span><h2>'+e.name+'</h2>'+(cfg.mode!=='training'?gearSummary(cfg):'')+(story?'<p class="quote">«'+e.line+'»</p>':'')+((e.special||cfg.rules?.rule)?'<p>'+[cfg.rules?.rule,e.special].filter(Boolean).join(' · ')+'</p>':'')+(hint?'<p>'+hint+'</p>':'')+btn('На арену','launch','gold')+'</div>','prepare');
+  return dialog(e.name,'<div class="versus" style="--arena:url('+img(arenaArt(cfg.arena))+')"><span class="eyebrow">'+cfg.arena.arena+'</span><div class="versus-cards"><div>'+art(p,230,110,1,cfg.form==='gold')+'<b>'+p.name+'</b></div><strong>VS</strong><div>'+art(e,230,110,-1)+'<b>'+e.name+'</b></div></div></div><div class="dialog-body"><span class="eyebrow">'+diff+' · '+(cfg.rules?.time||99)+' СЕК · '+roundRule(winsRequired(cfg))+'</span><h2>'+e.name+'</h2>'+(cfg.mode!=='training'?gearSummary(cfg):'')+(story?'<p class="quote">«'+e.line+'»</p>':'')+((e.special||cfg.rules?.rule)?'<p>'+[cfg.rules?.rule,e.special].filter(Boolean).join(' · ')+'</p>':'')+(hint?'<p>'+hint+'</p>':'')+'<div class="dialog-actions">'+btn('На арену','launch','gold')+skipButton(cfg)+'</div></div>','prepare');
  }
  if(modal.kind==='item'){
   const g=modal.g,own=progress.owned[g.id],using=progress.equipped.includes(g.id),upgrade=upgradePrice(g,own?.rank);
@@ -168,11 +178,33 @@ function modeDialog(){
  if(id==='training')content='<p>Здоровье восстанавливается. Энергия доступна сразу. Арена использует выбранное в арсенале снаряжение.</p><label>Соперник <select data-practice><option value="idle">Неподвижный</option><option value="guard" '+(practice==='guard'?'selected':'')+'>Держит стойку</option><option value="sparing" '+(practice==='sparing'?'selected':'')+'>Спарринг</option></select></label>'+btn('Энциклопедия приёмов','manual','outlined')+btn('На тренировку','practice','gold');
  return dialog(name,'<div class="dialog-body"><span class="eyebrow">БОЕВЫЕ РЕЖИМЫ</span><h2>'+name+'</h2>'+content+'</div>');
 }
+function skipButton(cfg){
+ return canSkip(progress,cfg)?btn('Пропустить противника','skip','outlined'):'';
+}
+function rewardPanel(reward){
+ return '<div class="rewards">'+
+  '<span>◉ МОНЕТЫ '+sign(reward.coins)+'</span><span>ОПЫТ '+sign(reward.xp)+'</span>'+
+  '<span>✦ '+sign(reward.stones)+'</span><span>◈ '+sign(reward.shards)+'</span></div>'+
+  (reward.loot?'<p>Реликвия · '+reward.loot+'</p>':'');
+}
 function resultDialog(){
  const {cfg,res,reward}=lastResult;
  const e=cfg.enemy, main=cfg.mode==='campaign'||cfg.mode==='eclipse';
  const next=main?campaign[e.ix+1]:null;
- return dialog('Итоги боя','<div class="result-art" style="--arena:url('+img(arenaArt(cfg.arena))+')">'+art(res.win?cfg.player:e,390,170,1,res.win&&cfg.form==='gold')+'</div><div class="dialog-body"><span class="eyebrow">'+cfg.arena.arena+' · '+res.wins+' : '+res.losses+'</span><h2>'+ (res.win?'Победа':'Поражение')+'</h2><p>Стиль · <b>'+ranks[res.style]+'</b> · Попадания '+res.hits+'</p><div class="rewards"><span>◉ '+sign(reward.coins)+'</span><span>✦ '+sign(reward.stones)+'</span><span>◈ '+sign(reward.shards)+'</span><span>ОПЫТ '+sign(reward.xp)+'</span></div>'+(reward.loot?'<p>Реликвия · '+reward.loot+'</p>':'')+(xp()>reward.levelBefore?'<p class="upgrade-msg">Уровень '+reward.levelBefore+' → '+xp()+'</p>':'')+(res.win&&main?'<p class="quote">«'+e.after+'»</p>':'')+'<div class="dialog-actions">'+(res.win&&cfg.mode==='survival'&&cfg.chain<9?btn('Следующий соперник','surviveNext','gold'):res.win&&main&&e.boss&&cfg.mode==='campaign'?btn(e.id==='scar'?'Эпилог':'Завершить акт','epilogue','gold'):res.win&&next?btn('Следующий бой','next','gold'):btn('Повторить','retry','gold'))+btn('В меню','close','outlined')+'</div></div>','result');
+ const title=res.skipped?'Противник пропущен':res.win?'Победа':'Поражение';
+ const details=res.skipped?e.name:cfg.arena.arena+' · '+res.wins+' : '+res.losses;
+ const action=res.win&&cfg.mode==='survival'&&cfg.chain<9?btn('Следующий соперник','surviveNext','gold')
+  :res.win&&e.boss&&cfg.mode==='campaign'?btn(e.id==='scar'?'Эпилог':'Завершить акт','epilogue','gold')
+  :res.win&&next?btn('Следующий бой','next','gold')
+  :res.skipped?'':btn('Повторить','retry','gold');
+ return dialog('Итоги боя','<div class="result-art" style="--arena:url('+img(arenaArt(cfg.arena))+')">'+
+  art(res.win?cfg.player:e,390,170,1,res.win&&cfg.form==='gold')+'</div>'+
+  '<div class="dialog-body"><span class="eyebrow">'+details+'</span><h2>'+title+'</h2>'+
+  (res.skipped?'':'<p>Стиль · <b>'+ranks[res.style]+'</b> · Попадания '+res.hits+'</p>')+
+  rewardPanel(reward)+
+  (xp()>reward.levelBefore?'<p class="upgrade-msg">Уровень '+reward.levelBefore+' → '+xp()+'</p>':'')+
+  (res.win&&main?'<p class="quote">«'+e.after+'»</p>':'')+
+  '<div class="dialog-actions">'+action+(!res.win?skipButton(cfg):'')+btn(main?'На карту':'В меню','close','outlined')+'</div></div>','result');
 }
 function makeConfig(mode,op,extra={}){
  const rules=extra.rules||{};
@@ -228,7 +260,25 @@ function action(a){
  case 'prepare':campaignPrep(findFighter(id),true);break;
  case 'storynext':if(modal.cfg){progress.intro=true;save();prepare(modal.cfg);}else{const i=modal.act;modal=null;actIndex=Math.min(4,i+1);if(i===4){go('home');audio.scene('credits','wind');open({kind:'credits',finale:true});}else go('map');}break;
  case 'launch':launch(modal.cfg);break;
- case 'close':if(modal?.kind==='result')audio.scene(page==='map'?'map':'menu','wind');modal=null;render();break;
+ case 'skip':{
+   const cfg=modal?.kind==='prepare'?modal.cfg:modal?.kind==='result'&&!lastResult.res.win?lastResult.cfg:null;
+   const preview=cfg&&previewSkip(progress,cfg);
+   if(preview)open({kind:'skip',cfg,previous:modal,...preview});
+   break;
+ }
+ case 'confirmSkip':{
+   if(modal?.kind!=='skip'||!canSkip(progress,modal.cfg))break;
+   const {cfg,next,reward}=modal;
+   if(!store(next)){msg('Не удалось сохранить пропуск. Прогресс не изменён.');break;}
+   progress=next;
+   audio.settings=progress.settings;
+   showResult(cfg,{win:true,skipped:true},reward);
+   break;
+ }
+ case 'close':
+   if(modal?.kind==='skip'){open(modal.previous);break;}
+   if(modal?.kind==='result')audio.scene(page==='map'?'map':'menu','wind');
+   modal=null;render();break;
  case 'epilogue':open({kind:'story',act:lastResult.cfg.enemy.act,ending:true});break;
  case 'next':{const op=campaign[lastResult.cfg.enemy.ix+1];actIndex=op.act;campaignPrep(op,true);break;}
  case 'retry':{
@@ -398,7 +448,11 @@ function togglePause(){
 function finish(cfg,res){
  leaveFight();
  const reward=award(progress,cfg,res);
- save();lastResult={cfg,res,reward};
+ save();
+ showResult(cfg,res,reward);
+}
+function showResult(cfg,res,reward){
+ lastResult={cfg,res,reward};
  audio.scene(res.win?'win':'loss');
  audio.play(xp()>reward.levelBefore?'level':res.win?'win':'loss');
  if(cfg.mode==='campaign'||cfg.mode==='eclipse')page='map';
