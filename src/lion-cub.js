@@ -44,7 +44,7 @@ export function cubHead(c, f, r) {
   );
   c.save();
   c.translate(-15, -11);
-  c.rotate(-0.26 + Math.sin(f.age * 0.12) * 0.07 - 0.15 * r.jaw);
+  c.rotate(-0.26 + Math.sin(f.age * 0.12) * 0.07);
   path(c, 'M 7 -1 C 6 -13 -6 -14 -10 -6 C -15 6 -3 14 7 7 Z', ink);
   c.restore();
   // The forelock flexes at the forehead. No mane on the cheeks or neck.
@@ -61,7 +61,6 @@ export function cubHead(c, f, r) {
   c.restore();
   c.save();
   c.translate(4, 9);
-  c.rotate(r.jaw * 0.53);
   path(c, 'M -6 0 Q 1 11 13 11 Q 20 11 22 3 L 22 1 Q 10 3 -6 -3 Z', ink);
   c.restore();
   if (!blink) {

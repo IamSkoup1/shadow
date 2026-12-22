@@ -390,7 +390,6 @@ export function pose(f) {
     fls,
     tail,
     circles,
-    jaw: ['bite', 'lowBite', 'coil', 'maul', 'charge', 'cast'].includes(id) || id === 'victory' ? peak : 0,
     wing: p.bird
       ? Math.sin(f.age * (airborne ? 0.27 : 0.1) + f.offset) * (0.2 + (airborne ? 0.72 : 0)) + peak * 0.35
       : 0,
@@ -524,9 +523,8 @@ function catHead(ctx, f, r, c, detail) {
       Q(h.x - 2, h.y - 22, h.x + 5, h.y - 10),
       L(h.x + width, h.y - 5),
       Q(h.x + width + 11, h.y - 1, h.x + width, h.y + 6),
-      L(h.x + 6, h.y + 7),
-      L(h.x + width * 0.7, h.y + 10 + r.jaw * 13),
-      Q(h.x + 22, h.y + 19 + r.jaw * 11, h.x - 10, h.y + 13),
+      Q(h.x + width - 2, h.y + 9, h.x + width * 0.7, h.y + 10),
+      Q(h.x + 22, h.y + 19, h.x - 10, h.y + 13),
     ]);
   } else {
     if (!p.snake) {
@@ -569,20 +567,10 @@ function catHead(ctx, f, r, c, detail) {
         Q(h.x - 22, h.y - 12, h.x - 8, h.y - 16),
         Q(h.x + 7, h.y - 20, h.x + 12, h.y - 7),
         Q(h.x + width, h.y - 6, h.x + width + 3, h.y + 2),
-        Q(h.x + width + 6, h.y + 13, h.x + width - 5, h.y + 14 + r.jaw * 8),
-        Q(h.x + 1, h.y + 23 + r.jaw * 5, h.x - 15, h.y + 15),
+        Q(h.x + width + 6, h.y + 13, h.x + width - 5, h.y + 14),
+        Q(h.x + 1, h.y + 23, h.x - 15, h.y + 15),
       ]);
   }
-  if (r.jaw > 0.04 && !p.reptile)
-    line(
-      ctx,
-      [
-        { x: h.x + 7, y: h.y + 8 },
-        { x: h.x + width + 2, y: h.y + 7 + r.jaw * 4 },
-      ],
-      1 + r.jaw * 3,
-      '#674334'
-    );
   const ex = h.x + (hippo ? 11 : dog ? 8 : 6),
     ey = h.y - 3;
   ctx.shadowBlur = f.c.id === 'fuli' ? 7 : 2;

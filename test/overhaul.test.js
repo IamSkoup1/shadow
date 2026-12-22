@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle } from '../src/battle.js';
 import { campaign, hero } from '../src/world.js';
-import { normalize, load, build, gear } from '../src/progress.js';
+import { normalize, load, build, gear, resetProgress, openAct, unlocked, level } from '../src/progress.js';
 import { forecast, impact } from '../src/balance.js';
-import { manual } from '../src/moves.js';
+import { model, pose } from '../src/rig.js';
+import { manual, moves } from '../src/moves.js';
 import { demo } from '../src/lesson.js';
 import { spells, relics } from '../src/arsenal.js';
 import { scoreFor, personalScenes } from '../src/audio-library.js';
@@ -85,6 +86,56 @@ test('space retreats without spinning, directional rolls gather limbs, turn once
     assert.ok(distance > 30 && distance < 110);
   }
 });
+test('reset restores a new campaign with player preferences and no unlocked rewards', () => {
+  const completed = load();
+  const ids = campaign.map((e) => e.id);
+  Object.assign(completed, {
+    xp: 7350,
+    coins: 8123,
+    shards: 105,
+    stones: 77,
+    intro: true,
+    form: 'gold',
+    wins: ids,
+    eclipse: ids,
+    claimed: ['first', 'sun'],
+    skills: [1],
+    replays: { scar: 2 },
+    modes: { survival: { 0: 5 } },
+    stats: { fights: 80, victories: 42, rounds: 185, hits: 350, style: 4 },
+  });
+  completed.equipped[0] = '0-13';
+  completed.owned['0-13'] = { rank: 5, charms: [1] };
+  completed.settings.music = 0.25;
+  completed.settings.builtInMusic = false;
+  completed.settings.keys.magic = 'KeyM';
+  const fresh = resetProgress(completed);
+  assert.deepEqual(fresh, { ...load(), settings: completed.settings });
+  assert.deepEqual(normalize(JSON.parse(JSON.stringify(fresh))), fresh);
+  assert.equal(level(fresh), 1);
+  assert.equal(openAct(fresh), 0);
+  assert.deepEqual(
+    campaign.filter((op) => unlocked(fresh, op)),
+    [campaign[0]]
+  );
+  assert.equal(completed.wins.length, ids.length);
+});
+
+test('fighters have no moving jaw during attacks, magic or victory poses', () => {
+  for (const c of [hero, ...campaign]) {
+    const f = model(c);
+    for (const id of ['bite', 'lowBite', 'coil', 'maul', 'charge', 'cast']) {
+      const m = moves[id];
+      f.action = { ...m, t: m.pre, total: m.pre + m.active + m.rec };
+      assert.equal('jaw' in pose(f), false, c.id + ' ' + id);
+    }
+    f.action = null;
+    f.result = 'victory';
+    f.resultAge = 40;
+    assert.equal('jaw' in pose(f), false, c.id);
+  }
+});
+
 test('old saves retain inventory, campaign, keys and all equipment IDs', () => {
   const old = load();
   old.version = 1;

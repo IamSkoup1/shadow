@@ -1,6 +1,6 @@
 import './style.css';
 import {acts,campaign,hero,roster,findFighter,roles,trials,modes,arenaArt} from './world.js';
-import {gear,item,categories,rarities,branches,skills,effectLabels,charms,controls,controlLabels,achievements,load,store,normalize,level,points,unlocked,openAct,build,award,xpStep} from './progress.js';
+import {gear,item,categories,rarities,branches,skills,effectLabels,charms,controls,controlLabels,achievements,load,store,resetProgress,normalize,level,points,unlocked,openAct,build,award,xpStep} from './progress.js';
 import {Battle,ranks,winsRequired} from './battle.js';
 import {opponentDifficulty} from './ai.js';
 import {asset,draw,portrait,updateHud} from './view.js';
@@ -94,7 +94,7 @@ function chooseDifficulty(){
  return '<label class="level-choice">Сложность <select data-setting="challenge">'+difficulties.map((d,i)=>'<option value="'+i+'" '+(n===i?'selected':'')+'>'+d.name+'</option>').join('')+'</select></label><p id="difficulty-tip">'+difficulties[n].tip+'</p>';
 }
 function settings(){
- return '<main class="screen">'+heading('САВАННА','Настройки')+'<div class="settings-grid"><section class="panel stats-card"><h2>Кампания</h2>'+chooseDifficulty()+'<h2>Звук и изображение</h2>'+Object.entries({music:'Музыка',sfx:'Эффекты',ambience:'Окружение',scale:'Разрешение'}).map(([k,n])=>'<label>'+n+' <input type="range" data-setting="'+k+'" min="'+(k==='scale'?'.65':'0')+'" max="'+(k==='scale'?'1.5':'1')+'" step=".05" value="'+progress.settings[k]+'"></label>').join('')+'<label>Качество <select data-setting="quality"><option value="high" '+(progress.settings.quality==='high'?'selected':'')+'>Высокое</option><option value="low" '+(progress.settings.quality==='low'?'selected':'')+'>Низкое</option></select></label><label>Частицы <input type="checkbox" data-setting="particles" '+(progress.settings.particles?'checked':'')+'></label><label>Освещение <input type="checkbox" data-setting="lighting" '+(progress.settings.lighting?'checked':'')+'></label><h2>Сохранение</h2><div class="setting-actions">'+btn('Экспорт','export','outlined')+btn('Импорт','import','outlined')+'<input hidden id="savefile" type="file" accept="application/json,.json"></div><div class="setting-actions">'+btn('Статистика','stats','outlined')+btn('Авторы и лицензии','credits','outlined')+'</div>'+(progress.wins.includes('scar')?btn(progress.form==='gold'?'Теневая форма':'Обычная форма','form','outlined'):'')+'</section><section class="panel stats-card"><h2>Управление</h2>'+Object.keys(controls).map(k=>'<div><span>'+controlLabels[k]+'</span>'+btn(newKey===k?'Нажмите клавишу':keyText(progress.settings.keys[k]),'key:'+k,'outlined')+'</div>').join('')+btn('Сбросить клавиши','resetkeys','outlined')+'</section></div></main>';
+ return '<main class="screen">'+heading('САВАННА','Настройки')+'<div class="settings-grid"><section class="panel stats-card"><h2>Кампания</h2>'+chooseDifficulty()+'<h2>Звук и изображение</h2>'+Object.entries({music:'Музыка',sfx:'Эффекты',ambience:'Окружение',scale:'Разрешение'}).map(([k,n])=>'<label>'+n+' <input type="range" data-setting="'+k+'" min="'+(k==='scale'?'.65':'0')+'" max="'+(k==='scale'?'1.5':'1')+'" step=".05" value="'+progress.settings[k]+'"></label>').join('')+'<label>Качество <select data-setting="quality"><option value="high" '+(progress.settings.quality==='high'?'selected':'')+'>Высокое</option><option value="low" '+(progress.settings.quality==='low'?'selected':'')+'>Низкое</option></select></label><label>Частицы <input type="checkbox" data-setting="particles" '+(progress.settings.particles?'checked':'')+'></label><label>Освещение <input type="checkbox" data-setting="lighting" '+(progress.settings.lighting?'checked':'')+'></label><h2>Сохранение</h2><div class="setting-actions">'+btn('Экспорт','export','outlined')+btn('Импорт','import','outlined')+btn('Сбросить прогресс','resetProgress','danger')+'<input hidden id="savefile" type="file" accept="application/json,.json"></div><div class="setting-actions">'+btn('Статистика','stats','outlined')+btn('Авторы и лицензии','credits','outlined')+'</div>'+(progress.wins.includes('scar')?btn(progress.form==='gold'?'Теневая форма':'Обычная форма','form','outlined'):'')+'</section><section class="panel stats-card"><h2>Управление</h2>'+Object.keys(controls).map(k=>'<div><span>'+controlLabels[k]+'</span>'+btn(newKey===k?'Нажмите клавишу':keyText(progress.settings.keys[k]),'key:'+k,'outlined')+'</div>').join('')+btn('Сбросить клавиши','resetkeys','outlined')+'</section></div></main>';
 }
 function footer(){return '<footer><span>FULI · SHADOWS OF THE SAVANNA 2.0</span><div><button data-act="stats">Статистика</button><button data-act="credits">Авторы и лицензии</button></div></footer>';}
 function render(){
@@ -125,6 +125,12 @@ function improvement(g,own){
 }
 function modalHtml(){
  if(!modal)return '';
+ if(modal.kind==='resetProgress')return dialog('Сброс прогресса',
+  '<div class="dialog-body"><span class="eyebrow">СОХРАНЕНИЕ</span><h2>Начать игру заново?</h2>'+
+  '<p>Все победы, достижения, покупки, улучшения и статистика будут удалены. Вы начнёте с первого уровня со стартовым снаряжением и запасом валюты.</p>'+
+  '<p>Музыка, плейлисты, назначения треков и настройки сохранятся.</p>'+
+  '<p>Отменить сброс нельзя. Перед сбросом можно экспортировать сохранение.</p>'+
+  '<div class="dialog-actions">'+btn('Отмена','close','outlined')+btn('Экспорт','export','outlined')+btn('Сбросить весь прогресс','confirmReset','danger')+'</div></div>');
  if(modal.kind==='manual')return dialog('Энциклопедия приёмов','<div class="dialog-body academy"><span class="eyebrow">ТРЕНИРОВКА · '+manual.length+' ПРИЁМА</span><h2>Энциклопедия приёмов</h2><select aria-label="Выберите приём" id="move-choice"></select><canvas width="960" height="448"></canvas><h3 id="move-desc"></h3><p id="move-stats"></p><p>→ к сопернику, ← от него. Точка разделяет действия. Введите следующую команду под конец предыдущего движения.</p><div class="dialog-actions"><button class="button outlined" id="again">Повтор</button><button class="button outlined" id="stop">Пауза</button><button class="button outlined" id="slow">× 1</button>'+btn('Тренировка','training','gold')+'</div></div>','lesson');
  if(modal.kind==='story'){
   const a=acts[modal.act];
@@ -237,6 +243,19 @@ function action(a){
  case 'skill':{const s=skills.find(k=>k.id===id);if(s&&points(progress)>0&&xp()>=s.level&&!progress.skills.includes(id)&&(!s.n||progress.skills.includes(s.b+'-'+(s.n-1)))){progress.skills.push(id);save();audio.play('level');render();}break;}
  case 'claim':{const a=achievements.find(x=>x[0]===id);if(a&&a[3](progress)&&!progress.claimed.includes(id)){progress.claimed.push(id);progress.coins+=a[4];save();msg('Награда получена');render();}break;}
  case 'key':newKey=id;render();break;
+ case 'resetProgress':newKey=null;open({kind:'resetProgress'});break;
+ case 'confirmReset':{
+   if(page!=='settings'||modal?.kind!=='resetProgress')break;
+   const fresh=resetProgress(progress);
+   if(!store(fresh)){msg('Сброс не выполнен. Не удалось записать сохранение.');break;}
+   progress=fresh;
+   audio.settings=progress.settings;
+   actIndex=openAct(progress);eclipse=false;slot=0;gearTab='shop';bestIndex=0;
+   lastResult=null;chain=0;carry=1;practice='idle';freePlayer='fuli';freeEnemy='cheezi';freeArena=0;
+   go('home');
+   msg('Прогресс сброшен. Музыка и настройки сохранены.');
+   break;
+ }
  case 'resetkeys':progress.settings.keys={...controls};newKey=null;save();render();break;
  case 'form':if(progress.wins.includes('scar')){progress.form=progress.form==='gold'?'shadow':'gold';save();render();}break;
  case 'credits':open({kind:'credits'});break;

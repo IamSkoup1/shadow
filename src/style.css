@@ -54,6 +54,8 @@ p{color:var(--dim);line-height:1.55}
 .button.gold:hover{background:#f2c993}
 .button.outlined{background:#211712c5;color:#e9cba4;border-color:#715238}
 .button.outlined:hover,.button.current{color:#f6d19c;background:#47301e;border-color:#ad7f50}
+.button.danger{color:#ffc4a5;background:#3c1c16;border-color:#a9573e}
+.button.danger:hover,.button.danger:focus-visible{background:#722c1f;color:#fff4df;border-color:#e78560}
 .hero .button{min-height:46px;min-width:142px;padding-left:20px;padding-right:20px}
 .hero .button.gold{min-width:162px}
 .hero-index{position:absolute;right:6vw;bottom:39px;border-left:1px solid #7d583c;padding:0 0 0 13px;display:flex;align-items:center;gap:12px;color:#d1a976}

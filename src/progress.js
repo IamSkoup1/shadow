@@ -93,6 +93,12 @@ export function normalize(data){
   for(const k of Object.keys(controls))if(typeof data.settings?.keys?.[k]==='string'&&/^(Key[A-Z]|Digit[0-9]|Arrow(Left|Right|Up|Down)|Space|Escape|[A-Za-z]{3,24})$/.test(data.settings.keys[k]))p.settings.keys[k]=data.settings.keys[k];
   return p;
 }
+// Replace only gameplay data. Audio files and playlists live separately in IndexedDB.
+export function resetProgress(current){
+  const fresh=newProgress();
+  fresh.settings=structuredClone(current.settings);
+  return fresh;
+}
 export function load(){try{return normalize(JSON.parse(localStorage.getItem(KEY)));}catch{return newProgress();}}
 export function store(p){try{localStorage.setItem(KEY,JSON.stringify(p));return true;}catch{return false;}}
 export function unlocked(p,op,eclipse=false){const wins=eclipse?p.eclipse:p.wins;return (!eclipse||p.wins.includes('scar'))&&(op.ix===0||wins.includes(campaign[op.ix-1].id));}
