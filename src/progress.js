@@ -1,29 +1,27 @@
+import {spells,relics} from './arsenal.js';
 import {campaign} from './world.js';
 export const categories=['Когти','Покров','Венец','Импульс','Магия'];
 const names=[
  ['Когти рассвета','Обсидиановые лапы','Призрачные когти','Печати леопарда','Кольца песчаного вихря','Теневые лапы предков','Эхо гиены','Искры саванны','Реликвия древнего гепарда','Когти солнечного затмения','Кромка камыша','Когти чёрной реки','Осколки базальта','Когти алого ветра'],
  ['Покров сухой травы','Защита акации','Обсидиановый покров','Панцирь Нила','Броня лунной саванны','Покров Львиной Охраны','Доспех древних духов','Плетение Килио','Чешуя водопада','Покров грозовых скал','Ткань миража','Сумеречная кора','Панцирь вулкана','Мантия рассвета'],
  ['Песчаная маска','Венец саванны','Маска древних духов','Лунный обруч','Венец затмения','Обруч сухого русла','Камышовый венец','Гребень Нила','Камень зоркости','Перо грозы','Маска миража','Корона базальта','Глаз вулкана','Венец первого солнца'],
- ['Песчаный импульс','Лунная искра','Призрачная волна','Осколок теневой энергии','Солнечный импульс','Вихрь акации','Капля Нила','Серебряный прибой','Грозовая нить','Небесный разряд','Волна зыбучих песков','Базальтовый осколок','Дуга лавы','Луч рассвета'],
- ['Скорость гепарда','Теневой рывок','Эхо предков','Песчаная буря','Лунная тень','Солнечное затмение','Дух саванны','Тропа ветра','Бег по воде','Хор грозы','Отражённая луна','Солнечный рык','Вихрь пепла','Второе солнце']
+ relics.map(x=>x.name),spells.map(x=>x.name)
 ];
 export const rarities=['Обычный','Редкий','Эпический','Легендарный'];
 export const sets=['Запределье','Килио','Нил','Хранители','Затмение'];
-const magicNames=['ускорение и улучшение связок','рывок сквозь тень с ударом','две призрачные копии с отложенными ударами','буря, ослабляющая бойца рядом','барьер и восстановление здоровья','мощный импульс, пробивающий стойку','ускорение, лечение и призрачные копии'];
-const tierOrders=[0,1,3,6,8,10,14,2,4,5,7,9,11,12];
+const tierOrders=[0,1,3,6,8,10,14,2,4,5,7,9,11,12,2,5,6,7,4,8,10,13];
 export const gear=names.flatMap((list,slot)=>list.map((name,n)=>{
-  const tier=slot===4?tierOrders[n]:n;
+  const tier=slot===4?tierOrders[n]:slot===3&&n>13?1+(n-14):n;
   const rarity=tier>11?3:tier>7?2:tier>3?1:0;
-  const variant=slot===4?(n<7?n:[0,1,2,4,5,3,5][n-7]):n%5;
+  const variant=slot>=3?n:n%5;
   const value= +(tier*(slot===1?1.25:slot===2?.85:1.1)+1).toFixed(1);
   const description=[
     ['Быстрый удар хорошо открывает связку.','Тяжёлый удар разбивает стойку.','Передний выпад достаёт с большей дистанции.','Удар после уклонения усиливает контратаку.','Удар в прыжке быстрее возвращает Фули на лапы.'][variant],
     'Снижает физический урон на '+value+'% и усиливает защиту стоя.',
     'Сокращает оглушение на '+value+'% и защищает от критических ударов.',
-    ['Быстрый прямой снаряд.','Лёгкий самонаводящийся снаряд.','Медленная широкая волна.','Пробивает защиту.','Пульс, опасный даже в прыжке.'][variant],
-    'Эффект в бою — '+magicNames[variant]+'.'
-  ][slot];
-  return {id:slot+'-'+n,slot,n,name,rarity,level:Math.min(50,1+tier*3+(tier>8?tier-8:0)),price:tier===0?0:95+tier*58,stones:rarity===3?1:0,set:sets[Math.min(4,Math.floor(tier/3))],variant,value,description,tier};
+    relics[n]?.description, spells[n]?.description
+  ][slot]+(slot>=3?' '+(slot===3?relics:spells)[n].cost+' эн. · '+((slot===3?relics:spells)[n].cool/60).toFixed(1)+' с':'');
+  return {id:slot+'-'+n,slot,n,name,rarity,level:Math.min(50,1+tier*3+(tier>8?tier-8:0)),price:tier===0?0:72+tier*(slot<3?42:29),stones:rarity===3?1:0,set:sets[Math.min(4,Math.floor(tier/3))],variant,value,description,tier};
 }));
 export const item=id=>gear.find(v=>v.id===id);
 const branchRows=[
@@ -63,13 +61,13 @@ export const achievements=[
  ['trial','На любых условиях','Выиграйте 4 разных испытания.',p=>Object.keys(p.modes.challenge||{}).length>=4,350]
 ];
 const KEY='fuli-savanna-v1';
-const newProgress=()=>({version:1,xp:0,coins:360,stones:0,shards:12,owned:Object.fromEntries(categories.map((_,i)=>[i+'-0',{rank:0,charms:[]}])),equipped:categories.map((_,i)=>i+'-0'),skills:[],wins:[],replays:{},eclipse:[],modes:{},claimed:[],form:'shadow',intro:false,stats:{fights:0,victories:0,hits:0,style:0,rounds:0},settings:{music:.58,sfx:.64,ambience:.42,quality:'high',particles:true,lighting:true,scale:1,keys:{...controls}}});
+const newProgress=()=>({version:2,xp:0,coins:360,stones:0,shards:12,owned:Object.fromEntries(categories.map((_,i)=>[i+'-0',{rank:0,charms:[]}])),equipped:categories.map((_,i)=>i+'-0'),skills:[],wins:[],replays:{},eclipse:[],modes:{},claimed:[],form:'shadow',intro:false,stats:{fights:0,victories:0,hits:0,style:0,rounds:0},settings:{challenge:1,builtInMusic:true,music:.58,sfx:.64,ambience:.42,quality:'high',particles:true,lighting:true,scale:1,keys:{...controls}}});
 export const xpStep=150;
 export const level=p=>Math.min(50,1+Math.floor(p.xp/xpStep));
 export const points=p=>level(p)-1-p.skills.length;
 const clamp=(n,l,h)=>Math.max(l,Math.min(h,n));
 export function normalize(data){
-  if(!data || data.version!==1)throw Error('Версия сохранения не поддерживается.');
+  if(!data || ![1,2].includes(data.version))throw Error('Версия сохранения не поддерживается.');
   const p=newProgress();
   const int=(v,max=99999999)=>Number.isInteger(v)?clamp(v,0,max):0;
   for(const k of ['xp','coins','stones','shards'])p[k]=int(data[k]);
@@ -88,6 +86,7 @@ export function normalize(data){
   for(const id of opponents)if(data.replays?.[id])p.replays[id]=int(data.replays[id]);
   for(const [mode,count] of [['tournament',60],['challenge',8],['spirits',5],['survival',1],['duel',1],['free',1]])
     for(let i=0;i<count;i++)if(data.modes?.[mode]?.[i]) (p.modes[mode]??={})[i]=int(data.modes[mode][i]);
+  if(Number.isInteger(data.settings?.challenge))p.settings.challenge=int(data.settings.challenge,3);
   for(const k of ['music','sfx','ambience','scale'])if(Number.isFinite(data.settings?.[k]))p.settings[k]=clamp(data.settings[k],k==='scale'?.65:0,k==='scale'?1.5:1);
  for(const k of ['particles','lighting','builtInMusic'])if(typeof data.settings?.[k]==='boolean')p.settings[k]=data.settings[k];
   if(['low','high'].includes(data.settings?.quality))p.settings.quality=data.settings.quality;
@@ -99,23 +98,28 @@ export function store(p){try{localStorage.setItem(KEY,JSON.stringify(p));return 
 export function unlocked(p,op,eclipse=false){const wins=eclipse?p.eclipse:p.wins;return (!eclipse||p.wins.includes('scar'))&&(op.ix===0||wins.includes(campaign[op.ix-1].id));}
 export const openAct=p=>Math.min(4,campaign.filter(o=>o.boss&&p.wins.includes(o.id)).length);
 export function build(p,ids=p.equipped){
-  const out={level:level(p)};
+  const out={level:level(p),kit:[],skills:p.skills.length};
   const add=(k,v)=>out[k]=(out[k]||0)+v;
   const counts={};
   for(const id of ids){
     const g=item(id);if(!g)continue;
     const owned=p.owned[id]||{rank:0,charms:[]};
     const rank=owned.rank;
+    out.kit[g.slot]={n:g.n,rank,set:g.set,setIndex:sets.indexOf(g.set)};
+    if(g.slot<3)out[['weapon','body','helm'][g.slot]]=g.level+rank*1.85;
+    if(g.slot===3)out.relicRank=rank;
+    if(g.slot===4)out.spellRank=rank;
     counts[g.set]=(counts[g.set]||0)+1;
-    if(g.slot===0){out.claw=g.variant;out.clawTier=g.tier;add('damage',(g.value+rank*2)*.018);}
+    if(g.slot===0){out.claw=g.variant;out.clawTier=g.tier;add('damage',(g.value+rank*2)*.009);}
     if(g.slot===1){add('defense',(g.value+rank*1.8)*.01);add('guard',rank*.014);}
     if(g.slot===2){add('stun',(g.value+rank*1.9)*.01);add('critResist',(g.value+rank)*.006);}
-    if(g.slot===3){out.ranged=g.variant;add('magic',(g.value+rank*1.5)*.014);}
-    if(g.slot===4){out.spell=g.variant;add('magic',(g.value+rank*2)*.013);}
+    if(g.slot===3){out.ranged=g.variant;add('magic',rank*.023);}
+    if(g.slot===4){out.spell=g.variant;add('magic',rank*.027);}
     for(const c of owned.charms){const charm=charms[c];if(charm)add(charm.effect,charm.value);}
   }
   for(const [set,count] of Object.entries(counts))if(count===5){out.set=set;add('energy',.12);add('hp',.09);}
   for(const s of skills)if(p.skills.includes(s.id))add(s.effect,s.value);
+  if(out.claw===3)add('counter',.13);
   return out;
 }
 export function award(p,config,res){
@@ -129,8 +133,8 @@ export function award(p,config,res){
     const winList=config.mode==='eclipse'?p.eclipse:p.wins;
     const first=main&&!winList.includes(op.id);
     if(first)winList.push(op.id);
-    summary.coins=Math.round((115+op.act*36+(op.boss?195:0)+(config.chain||0)*16)*(1+res.style*.07));
-    summary.xp=first&&config.mode==='campaign'?(op.boss?((op.act+1)*1500-(op.act===4?150:0))-p.xp:Math.max(160,op.level*xpStep-p.xp)):100+op.act*28;
+    summary.coins=Math.round((240+op.act*94+(op.boss?345:0)+(first?165:0)+(config.chain||0)*16)*(1+res.style*.07));
+    summary.xp=first&&config.mode==='campaign'?(op.boss?((op.act+1)*1500-(op.act===4?150:0))-p.xp:Math.max(180,(op.level+1)*xpStep-p.xp)):110+op.act*32;
     summary.xp=Math.max(0,summary.xp);
     summary.shards=op.boss?24:8+op.act*3;
     summary.stones=op.boss?2:res.style===5?1:0;
@@ -145,7 +149,7 @@ export function award(p,config,res){
     }
     if(first&&config.mode==='campaign'&&op.id==='scar'){p.owned['4-6']={rank:1,charms:[]};p.form='gold';summary.loot='Дух саванны';}
     if(!main){const m=p.modes[config.mode]??={};m[config.index??0]=Math.max(m[config.index??0]||0,(config.chain||0)+1);}
-  }else{summary.coins=30+op.act*8;summary.xp=35;}
+  }else{summary.coins=45+op.act*14+res.wins*18;summary.xp=45+res.wins*9;}
   for(const k of ['coins','xp','stones','shards'])p[k]+=summary[k];
   return summary;
 }

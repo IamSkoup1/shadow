@@ -4,10 +4,12 @@ import {gear,item,categories,rarities,branches,skills,effectLabels,charms,contro
 import {Battle,ranks,winsRequired} from './battle.js';
 import {opponentDifficulty} from './ai.js';
 import {asset,draw,portrait,updateHud} from './view.js';
-import {commands} from './moves.js';
+import {manual} from './moves.js';
 import {Sound} from './audio.js';
-import {battleMusic,personalScenes} from './audio-library.js';
-import {readMusic,saveMusic} from './personal-music.js';
+import {scoreFor} from './audio-library.js';
+import {musicLibrary} from './library-ui.js';
+import {lessons} from './lesson.js';
+import {forecast,difficulties,upgradePrice,rivalGear} from './balance.js';
 
 const app=document.querySelector('#app');
 const toast=document.querySelector('#toast');
@@ -62,7 +64,7 @@ function itemArt(g){
  return '<span class="item-art" style="--px:'+column*25+'%;--py:'+row*25+'%;--h:'+Math.floor(g.n/5)*37+'deg"></span>';
 }
 function gearPage(){
- const items=gear.filter(g=>g.slot===slot&&(gearTab==='shop'||progress.owned[g.id]));
+ const items=gear.filter(g=>g.slot===slot&&(gearTab==='shop'||progress.owned[g.id])).sort((a,b)=>a.level-b.level);
  return '<main class="screen">'+heading('РЕЛИКВИИ САВАННЫ','Арсенал','Вплетайте магию в снаряжение и подбирайте движения под свой стиль.')+'<div class="switchbar">'+[['shop','Лавка'],['inv','Инвентарь'],['enchant','Древо Рафики'],['skills','Навыки']].map(([id,label])=>btn(label,'geartab:'+id,gearTab===id?'current':'')).join('')+'</div>'+
  (gearTab==='skills'?skillPage():'<div class="filterbar">'+categories.map((v,i)=>btn(v,'slot:'+i,slot===i?'current':'')).join('')+'</div><div class="gear-grid">'+items.map(g=>{
   const own=progress.owned[g.id],using=progress.equipped.includes(g.id);
@@ -86,44 +88,60 @@ function stats(){
  const rows=[['Поединки',progress.stats.fights],['Победы',progress.stats.victories],['Выигранные раунды',progress.stats.rounds],['Попадания',progress.stats.hits],['Лучший стиль',ranks[progress.stats.style]],['Сюжетные победы',beaten()+' / '+campaign.length],['Затмение',progress.eclipse.length+' / '+campaign.length]];
  return '<main class="screen">'+heading('ХРОНИКИ','Статистика и достижения')+'<div class="stats-grid"><section class="panel stats-card"><h2>Летопись Фули</h2>'+rows.map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('')+'</section><section class="panel stats-card"><h2>Достижения</h2>'+achievements.map(([id,n,d,check,reward])=>'<div><span><b>'+n+'</b><small>'+d+'</small></span>'+btn(progress.claimed.includes(id)?'Получено':'◉ '+reward,'claim:'+id,'outlined',!check(progress)||progress.claimed.includes(id))+'</div>').join('')+'</section></div></main>';
 }
-function personalMusic(){
- return '<section class="panel stats-card personal-music"><h2>Личный саундтрек</h2><p>Выберите MP3, OGG или WAV. Записи остаются в этом браузере.</p><label>Встроенные темы при отсутствии файла <input type="checkbox" data-setting="builtInMusic" '+(progress.settings.builtInMusic?'checked':'')+'></label>'+Object.entries(personalScenes).map(([id,label])=>{
-  const clip=audio.clips.get(id);
-  return '<div class="sound-row"><span><b>'+label+'</b><small>'+(clip?escapeHtml(clip.name):'Файл не выбран')+'</small></span><div class="sound-actions">'+btn(clip?'Заменить':'Выбрать файл','picktrack:'+id,'outlined')+(clip?btn('Убрать','cleartrack:'+id,'outlined'):'')+'<input type="file" hidden data-track="'+id+'" accept="audio/*,.mp3,.ogg,.wav,.m4a,.flac,.opus"></div></div>';
- }).join('')+'</section>';
+const musicPanel=musicLibrary(app,audio,msg,save);
+function chooseDifficulty(){
+ const n=progress.settings.challenge;
+ return '<label class="level-choice">Сложность <select data-setting="challenge">'+difficulties.map((d,i)=>'<option value="'+i+'" '+(n===i?'selected':'')+'>'+d.name+'</option>').join('')+'</select></label><p id="difficulty-tip">'+difficulties[n].tip+'</p>';
 }
 function settings(){
- return '<main class="screen">'+heading('САВАННА','Настройки')+'<div class="settings-grid"><section class="panel stats-card"><h2>Звук и изображение</h2>'+Object.entries({music:'Музыка',sfx:'Эффекты',ambience:'Окружение',scale:'Разрешение'}).map(([k,n])=>'<label>'+n+' <input type="range" data-setting="'+k+'" min="'+(k==='scale'?'.65':'0')+'" max="'+(k==='scale'?'1.5':'1')+'" step=".05" value="'+progress.settings[k]+'"></label>').join('')+'<label>Качество <select data-setting="quality"><option value="high" '+(progress.settings.quality==='high'?'selected':'')+'>Высокое</option><option value="low" '+(progress.settings.quality==='low'?'selected':'')+'>Низкое</option></select></label><label>Частицы <input type="checkbox" data-setting="particles" '+(progress.settings.particles?'checked':'')+'></label><label>Освещение <input type="checkbox" data-setting="lighting" '+(progress.settings.lighting?'checked':'')+'></label><h2>Сохранение</h2><div class="setting-actions">'+btn('Экспорт','export','outlined')+btn('Импорт','import','outlined')+'<input hidden id="savefile" type="file" accept="application/json,.json"></div><div class="setting-actions">'+btn('Статистика','stats','outlined')+btn('Авторы и лицензии','credits','outlined')+'</div>'+(progress.wins.includes('scar')?btn(progress.form==='gold'?'Теневая форма':'Обычная форма','form','outlined'):'')+'</section><section class="panel stats-card"><h2>Управление</h2>'+Object.keys(controls).map(k=>'<div><span>'+controlLabels[k]+'</span>'+btn(newKey===k?'Нажмите клавишу':keyText(progress.settings.keys[k]),'key:'+k,'outlined')+'</div>').join('')+btn('Сбросить клавиши','resetkeys','outlined')+'</section></div></main>';
+ return '<main class="screen">'+heading('САВАННА','Настройки')+'<div class="settings-grid"><section class="panel stats-card"><h2>Кампания</h2>'+chooseDifficulty()+'<h2>Звук и изображение</h2>'+Object.entries({music:'Музыка',sfx:'Эффекты',ambience:'Окружение',scale:'Разрешение'}).map(([k,n])=>'<label>'+n+' <input type="range" data-setting="'+k+'" min="'+(k==='scale'?'.65':'0')+'" max="'+(k==='scale'?'1.5':'1')+'" step=".05" value="'+progress.settings[k]+'"></label>').join('')+'<label>Качество <select data-setting="quality"><option value="high" '+(progress.settings.quality==='high'?'selected':'')+'>Высокое</option><option value="low" '+(progress.settings.quality==='low'?'selected':'')+'>Низкое</option></select></label><label>Частицы <input type="checkbox" data-setting="particles" '+(progress.settings.particles?'checked':'')+'></label><label>Освещение <input type="checkbox" data-setting="lighting" '+(progress.settings.lighting?'checked':'')+'></label><h2>Сохранение</h2><div class="setting-actions">'+btn('Экспорт','export','outlined')+btn('Импорт','import','outlined')+'<input hidden id="savefile" type="file" accept="application/json,.json"></div><div class="setting-actions">'+btn('Статистика','stats','outlined')+btn('Авторы и лицензии','credits','outlined')+'</div>'+(progress.wins.includes('scar')?btn(progress.form==='gold'?'Теневая форма':'Обычная форма','form','outlined'):'')+'</section><section class="panel stats-card"><h2>Управление</h2>'+Object.keys(controls).map(k=>'<div><span>'+controlLabels[k]+'</span>'+btn(newKey===k?'Нажмите клавишу':keyText(progress.settings.keys[k]),'key:'+k,'outlined')+'</div>').join('')+btn('Сбросить клавиши','resetkeys','outlined')+'</section></div></main>';
 }
-function footer(){return '<footer><span>FULI · SHADOWS OF THE SAVANNA</span><div><button data-act="stats">Статистика</button><button data-act="credits">Авторы и лицензии</button></div></footer>';}
+function footer(){return '<footer><span>FULI · SHADOWS OF THE SAVANNA 2.0</span><div><button data-act="stats">Статистика</button><button data-act="credits">Авторы и лицензии</button></div></footer>';}
 function render(){
  const screen=({home,map:worldMap,gear:gearPage,modes:modePage,codex,settings,stats}[page]||home)();
  app.innerHTML=header()+screen+footer()+modalHtml();
- if(page==='settings')app.querySelector('.settings-grid').insertAdjacentHTML('beforeend',personalMusic());
- app.querySelectorAll('canvas[data-fighter]').forEach(el=>portrait(el,findFighter(el.dataset.fighter),{dir:+el.dataset.dir,color:Boolean(el.dataset.color)}));
+ if(page==='settings'){
+   app.querySelector('.settings-grid').insertAdjacentHTML('beforeend','<section class="panel stats-card personal-music" id="library"></section>');
+   musicPanel();
+ }
+ if(modal?.kind==='manual')lessons(app.querySelector('.academy'),build(progress),Object.fromEntries(Object.entries(progress.settings.keys).map(([k,v])=>[k,keyText(v)])));
+ app.querySelectorAll('canvas[data-fighter]').forEach(el=>portrait(el,findFighter(el.dataset.fighter),{gear:el.dataset.fighter==='fuli'?modal?.cfg?.gear||build(progress):null,dir:+el.dataset.dir,color:Boolean(el.dataset.color)}));
 }
 function go(p){page=p;modal=null;scrollTo(0,0);audio.scene(({map:'map',gear:'shop',modes:'map',codex:'map'})[p]||'menu','wind');render();}
 function open(m){modal=m;render();app.querySelector('.dialog button:not([disabled])')?.focus();}
 function dialog(title,body,extra=''){
  return '<div class="backdrop"><section class="dialog '+extra+'" role="dialog" aria-modal="true" aria-label="'+title+'"><button class="close" data-act="close" aria-label="Закрыть">×</button>'+body+'</section></div>';
 }
+function gearSummary(cfg){
+ const g=cfg.gear,e=rivalGear(cfg);
+ const rows=[['Уровень','level'],['Атака','weapon'],['Покров','body'],['Венец','helm']];
+ return '<div class="versus-stats">'+rows.map(([name,k])=>'<div><small>'+name+'</small><b>'+Math.round(g[k])+' <i>/</i> '+Math.round(e[k])+'</b></div>').join('')+'</div>';
+}
+function improvement(g,own){
+ const n=own?.rank||0;
+ const bonus=['Сила когтей','Защита корпуса','Защита головы'][g.slot];
+ if(bonus)return bonus+' · '+(g.level+n*1.85).toFixed(1)+(n<5?' → '+(g.level+(n+1)*1.85).toFixed(1)+' на следующем ранге':'');
+ return 'Каждый ранг сокращает перезарядку на 0,1 с и усиливает магию на '+(g.slot===3?'2,3':'2,7')+'%.';
+}
 function modalHtml(){
  if(!modal)return '';
+ if(modal.kind==='manual')return dialog('Энциклопедия приёмов','<div class="dialog-body academy"><span class="eyebrow">ТРЕНИРОВКА · '+manual.length+' ПРИЁМА</span><h2>Энциклопедия приёмов</h2><select aria-label="Выберите приём" id="move-choice"></select><canvas width="960" height="448"></canvas><h3 id="move-desc"></h3><p id="move-stats"></p><p>→ к сопернику, ← от него. Точка разделяет действия. Введите следующую команду под конец предыдущего движения.</p><div class="dialog-actions"><button class="button outlined" id="again">Повтор</button><button class="button outlined" id="stop">Пауза</button><button class="button outlined" id="slow">× 1</button>'+btn('Тренировка','training','gold')+'</div></div>','lesson');
  if(modal.kind==='story'){
   const a=acts[modal.act];
-  return dialog(a.hook,'<div class="story-art" style="--arena:url('+img('arena-'+modal.act)+')"></div><div class="dialog-body"><span class="eyebrow">АКТ '+a.numeral+'</span><h2>'+(modal.ending?(modal.act===4?'Рассвет над саванной':'Источник угас'):a.hook)+'</h2><p>'+(modal.ending?a.close:a.scene)+'</p>'+btn(modal.ending?'Продолжить':'К поединку','storynext','gold')+'</div>','story');
+  return dialog(a.hook,'<div class="story-art" style="--arena:url('+img('arena-'+modal.act)+')"></div><div class="dialog-body"><span class="eyebrow">АКТ '+a.numeral+'</span><h2>'+(modal.ending?(modal.act===4?'Рассвет над саванной':'Источник угас'):a.hook)+'</h2><p>'+(modal.ending?a.close:a.scene)+'</p>'+(!modal.ending&&modal.act===0?chooseDifficulty():'')+btn(modal.ending?'Продолжить':'К поединку','storynext','gold')+'</div>','story');
  }
  if(modal.kind==='prepare'){
   const cfg=modal.cfg,e=cfg.enemy,p=cfg.player;
   const story=cfg.mode==='campaign'||cfg.mode==='eclipse';
- const d=(e.level??xp())-xp()-(cfg.gear.damage||0)*14-(cfg.gear.defense||0)*12;
-  const diff=cfg.mode==='training'?'Тренировка':d>5?'Высокая':d>1?'Выше средней':d<-5?'Низкая':'Умеренная';
-  return dialog(e.name,'<div class="versus" style="--arena:url('+img(arenaArt(cfg.arena))+')"><span class="eyebrow">'+cfg.arena.arena+'</span><div class="versus-cards"><div>'+art(p,230,110,1,cfg.form==='gold')+'<b>'+p.name+'</b></div><strong>VS</strong><div>'+art(e,230,110,-1)+'<b>'+e.name+'</b></div></div></div><div class="dialog-body"><span class="eyebrow">'+diff+' · '+(cfg.rules?.time||99)+' СЕК · '+roundRule(winsRequired(cfg))+'</span><h2>'+e.name+'</h2>'+(story?'<p class="quote">«'+e.line+'»</p>':'')+((e.special||cfg.rules?.rule)?'<p>'+[cfg.rules?.rule,e.special].filter(Boolean).join(' · ')+'</p>':'')+btn('На арену','launch','gold')+'</div>','prepare');
+ const rating=forecast(cfg);
+ const diff=cfg.mode==='training'?'Тренировка':'<strong class="risk risk'+rating.index+'" style="background:'+rating.color+'">'+rating.label+'</strong> · Режим «'+difficulties[progress.settings.challenge].name+'»';
+ const hint=({janja:'Когда приближается стая, уходите в перекат.',reirei:'Первая атака рассеивает двойника. Меняйте связки.',makuu:'Перепрыгните низкую волну.',bunga:'Отойдите от переката и отвечайте на выходе.',beshte:'Прыгайте через волны от шагов.',ono:'Уходите от вихря за спину и бейте вверх.',kion:'Пригнитесь под рыком. Ветер слабее у земли.',scar:'Уклоняйтесь от огня. Выходите из меток, перепрыгивайте низкую волну.'})[e.id];
+  return dialog(e.name,'<div class="versus" style="--arena:url('+img(arenaArt(cfg.arena))+')"><span class="eyebrow">'+cfg.arena.arena+'</span><div class="versus-cards"><div>'+art(p,230,110,1,cfg.form==='gold')+'<b>'+p.name+'</b></div><strong>VS</strong><div>'+art(e,230,110,-1)+'<b>'+e.name+'</b></div></div></div><div class="dialog-body"><span class="eyebrow">'+diff+' · '+(cfg.rules?.time||99)+' СЕК · '+roundRule(winsRequired(cfg))+'</span><h2>'+e.name+'</h2>'+(cfg.mode!=='training'?gearSummary(cfg):'')+(story?'<p class="quote">«'+e.line+'»</p>':'')+((e.special||cfg.rules?.rule)?'<p>'+[cfg.rules?.rule,e.special].filter(Boolean).join(' · ')+'</p>':'')+(hint?'<p>'+hint+'</p>':'')+btn('На арену','launch','gold')+'</div>','prepare');
  }
  if(modal.kind==='item'){
-  const g=modal.g,own=progress.owned[g.id],using=progress.equipped.includes(g.id),upgrade=90+(own?.rank||0)*74+g.tier*18;
+  const g=modal.g,own=progress.owned[g.id],using=progress.equipped.includes(g.id),upgrade=upgradePrice(g,own?.rank);
   const requirements=xp()>=g.level&&progress.coins>=g.price&&progress.stones>=g.stones&&g.id!=='4-6';
-  return dialog(g.name,'<div class="dialog-body item-detail"><span class="eyebrow">'+categories[g.slot]+' · '+rarities[g.rarity]+'</span>'+itemArt(g)+'<h2>'+g.name+'</h2><p>'+g.description+'</p><p>Уровень '+g.level+' · Комплект «'+g.set+'»<br><small>Пять частей комплекта увеличивают здоровье и набор энергии.</small></p>'+(own?'<div class="dialog-actions">'+btn(using?'Экипировано':'Экипировать','equip:'+g.id,'gold',using||xp()<g.level)+btn('Улучшить · ◉ '+upgrade,'upgrade:'+g.id,'outlined',own.rank===5||progress.coins<upgrade)+btn('Продать · ◉ '+Math.floor(g.price*.5),'sell:'+g.id,'outlined',using||g.price===0||g.id==='4-6')+'</div><p>Улучшение +'+own.rank+' / 5</p>'+((gearTab==='enchant')?'<h3>Зачарования</h3><p>Два зачарования на предмет.</p><div class="charm-grid">'+charms.map(c=>btn(c.name+' · ◈ '+c.cost+'<small>'+effectLabels[c.effect]+' · '+['обычное','редкое','легендарное'][c.rank]+'</small>','charm:'+c.id,'outlined',own.charms.includes(c.id)||own.charms.length>=2||progress.shards<c.cost)).join('')+'</div>'+(own.charms.length?btn('Снять зачарования','uncharm','outlined'):''):''):btn(g.id==='4-6'?'Награда кампании':'Купить · ◉ '+g.price+(g.stones?' · ✦ '+g.stones:''),'buy:'+g.id,'gold',!requirements))+'</div>');
+  return dialog(g.name,'<div class="dialog-body item-detail"><span class="eyebrow">'+categories[g.slot]+' · '+rarities[g.rarity]+'</span>'+itemArt(g)+'<h2>'+g.name+'</h2><p>'+g.description+'</p><p>'+improvement(g,own)+'</p><p>Уровень '+g.level+' · Комплект «'+g.set+'»<br><small>Пять частей дают +9% здоровья, +12% к набору энергии и открывают приём комплекта после уклонения.</small></p>'+(own?'<div class="dialog-actions">'+btn(using?'Экипировано':'Экипировать','equip:'+g.id,'gold',using||xp()<g.level)+btn('Улучшить · ◉ '+upgrade,'upgrade:'+g.id,'outlined',own.rank===5||progress.coins<upgrade)+btn('Продать · ◉ '+Math.floor(g.price*.5),'sell:'+g.id,'outlined',using||g.price===0||g.id==='4-6')+'</div><p>Улучшение +'+own.rank+' / 5</p>'+((gearTab==='enchant')?'<h3>Зачарования</h3><p>Два зачарования на предмет.</p><div class="charm-grid">'+charms.map(c=>btn(c.name+' · ◈ '+c.cost+'<small>'+effectLabels[c.effect]+' · '+['обычное','редкое','легендарное'][c.rank]+'</small>','charm:'+c.id,'outlined',own.charms.includes(c.id)||own.charms.length>=2||progress.shards<c.cost)).join('')+'</div>'+(own.charms.length?btn('Снять зачарования','uncharm','outlined'):''):''):btn(g.id==='4-6'?'Награда кампании':'Купить · ◉ '+g.price+(g.stones?' · ✦ '+g.stones:''),'buy:'+g.id,'gold',!requirements))+'</div>');
  }
  if(modal.kind==='mode')return modeDialog();
  if(modal.kind==='credits')return dialog('Авторы и лицензии',(modal.finale?'<div class="story-art" style="--arena:url('+img('hero')+')"></div>':'')+'<div class="dialog-body"><span class="eyebrow">FULI</span><h2>'+(modal.finale?'Свет вернулся':'Авторы и лицензии')+'</h2><p>Фанатская игра по мотивам The Lion Guard. Персонажи принадлежат Disney. Иллюстрации, анимация и игровой код созданы для проекта.</p><p>Музыка и звуковые эффекты использованы по лицензиям CC BY 4.0 и CC0.</p><div class="dialog-actions"><a class="button outlined" href="'+asset('credits.html')+'" target="_blank" rel="noopener">Композиции и источники ↗</a>'+(modal.finale?btn('В саванну','home','gold'):'')+'</div></div>');
@@ -141,7 +159,7 @@ function modeDialog(){
  if(id==='spirits')content='<div class="dialog-grid">'+campaign.filter(o=>o.boss).map((o,i)=>btn((progress.modes.spirits?.[i]?'✓ ':'')+o.name,'spirit:'+i,'outlined')).join('')+'</div>';
  if(id==='survival')content='<p>Десять разных противников. После боя восстанавливается 26% здоровья. Награда растёт с каждой победой.</p><p>Рекорд: '+(progress.modes.survival?.[0]||0)+' / 10</p>'+btn('Начать серию','survive','gold');
  if(id==='free')content='<label>Боец <select data-free="player">'+roster.map(o=>'<option value="'+o.id+'" '+(o.id===freePlayer?'selected':'')+'>'+o.name+'</option>').join('')+'</select></label><label>Противник <select data-free="enemy">'+roster.map(o=>'<option value="'+o.id+'" '+(o.id===freeEnemy?'selected':'')+'>'+o.name+'</option>').join('')+'</select></label><label>Арена <select data-free="arena">'+campaign.map(o=>'<option value="'+o.ix+'" '+(o.ix===freeArena?'selected':'')+'>'+o.arena+'</option>').join('')+'</select></label>'+btn('Подготовиться','freefight','gold');
- if(id==='training')content='<p>Здоровье восстанавливается. Энергия доступна сразу. Арена использует выбранное в арсенале снаряжение.</p><label>Соперник <select data-practice><option value="idle">Неподвижный</option><option value="guard" '+(practice==='guard'?'selected':'')+'>Держит стойку</option><option value="sparing" '+(practice==='sparing'?'selected':'')+'>Спарринг</option></select></label><details open><summary>Комбинации Фули</summary><dl class="combos">'+commands.map(([k,title])=>'<div><dt>'+k+'</dt><dd>'+title+'</dd></div>').join('')+'</dl></details>'+btn('На тренировку','practice','gold');
+ if(id==='training')content='<p>Здоровье восстанавливается. Энергия доступна сразу. Арена использует выбранное в арсенале снаряжение.</p><label>Соперник <select data-practice><option value="idle">Неподвижный</option><option value="guard" '+(practice==='guard'?'selected':'')+'>Держит стойку</option><option value="sparing" '+(practice==='sparing'?'selected':'')+'>Спарринг</option></select></label>'+btn('Энциклопедия приёмов','manual','outlined')+btn('На тренировку','practice','gold');
  return dialog(name,'<div class="dialog-body"><span class="eyebrow">БОЕВЫЕ РЕЖИМЫ</span><h2>'+name+'</h2>'+content+'</div>');
 }
 function resultDialog(){
@@ -207,7 +225,11 @@ function action(a){
  case 'close':if(modal?.kind==='result')audio.scene(page==='map'?'map':'menu','wind');modal=null;render();break;
  case 'epilogue':open({kind:'story',act:lastResult.cfg.enemy.act,ending:true});break;
  case 'next':{const op=campaign[lastResult.cfg.enemy.ix+1];actIndex=op.act;campaignPrep(op,true);break;}
- case 'retry':prepare(lastResult.cfg);break;
+ case 'retry':{
+  const {cfg}=lastResult;
+  prepare({...cfg,gear:cfg.rules?.randomGear?cfg.gear:build(progress),settings:progress.settings});
+  break;
+ }
  case 'geartab':gearTab=id;render();break;
  case 'slot':slot=+id;render();break;
  case 'item':open({kind:'item',g:item(id)});break;
@@ -220,8 +242,8 @@ function action(a){
  case 'credits':open({kind:'credits'});break;
  case 'export':{const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(progress,null,2)],{type:'application/json'}));link.download='fuli-save.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);break;}
  case 'import':document.querySelector('#savefile').click();break;
- case 'picktrack':app.querySelector('[data-track="'+id+'"]').click();break;
- case 'cleartrack':setTrack(id,null);break;
+
+ case 'manual':open({kind:'manual'});break;
  case 'training':open({kind:'mode',id:'training'});break;
  case 'mode':{
    if(id==='campaign'||id==='eclipse'){eclipse=id==='eclipse';actIndex=eclipse?0:openAct(progress);go('map');}
@@ -254,7 +276,7 @@ function survival(){
 function changeGear(type,id){
  const g=type==='charm'||type==='uncharm'?modal.g:item(id);
  if(!g)return;
- const own=progress.owned[g.id],eq=progress.equipped.includes(g.id),cost=90+(own?.rank||0)*74+g.tier*18;
+ const own=progress.owned[g.id],eq=progress.equipped.includes(g.id),cost=upgradePrice(g,own?.rank);
  if(type==='buy'&&!own&&xp()>=g.level&&progress.coins>=g.price&&progress.stones>=g.stones&&g.id!=='4-6'){
   progress.coins-=g.price;progress.stones-=g.stones;progress.owned[g.id]={rank:0,charms:[]};audio.play('coin');
  }else if(type==='equip'&&own&&xp()>=g.level){progress.equipped[g.slot]=g.id;msg('Экипировано');}
@@ -270,6 +292,7 @@ app.addEventListener('click',ev=>{
 });
 app.addEventListener('input',ev=>{
  const el=ev.target,k=el.dataset.setting,free=el.dataset.free;
+ if(k==='challenge'){progress.settings.challenge=+el.value;app.querySelector('#difficulty-tip').textContent=difficulties[+el.value].tip;save();return;}
  if(k){progress.settings[k]=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value;if(k==='builtInMusic')audio.refreshMusic();audio.volume();save();}
  if(free==='player')freePlayer=el.value;
  if(free==='enemy')freeEnemy=el.value;
@@ -277,26 +300,11 @@ app.addEventListener('input',ev=>{
  if(el.hasAttribute('data-practice'))practice=el.value;
 });
 app.addEventListener('change',async ev=>{
- const {track}=ev.target.dataset;
- if(track&&ev.target.files[0]){
-  const file=ev.target.files[0];
-  if(!/\.(mp3|ogg|wav|m4a|flac|opus)$/i.test(file.name)&&!file.type.startsWith('audio/')){msg('Выберите аудиофайл');return;}
-  await setTrack(track,file);
-  return;
- }
  if(ev.target.id==='savefile'&&ev.target.files[0]){
   try{progress=normalize(JSON.parse(await ev.target.files[0].text()));audio.settings=progress.settings;audio.volume();audio.refreshMusic();actIndex=openAct(progress);save();render();msg('Сохранение загружено');}
   catch{msg('Не удалось прочитать сохранение');}
  }
 });
-async function setTrack(scene,file){
- try{
-  await saveMusic(scene,file);
-  audio.putClip(scene,file);
-  if(page==='settings')render();
-  msg(file?'Трек сохранён в браузере':'Трек убран');
- }catch{msg('Браузер не смог сохранить трек');}
-}
 window.addEventListener('keydown',ev=>{
  if(newKey){ev.preventDefault();if(ev.code&&!ev.repeat){if(Object.entries(progress.settings.keys).some(([id,key])=>key===ev.code&&id!==newKey)){msg('Клавиша уже используется');return;}progress.settings.keys[newKey]=ev.code;newKey=null;save();render();}return;}
  const k=Object.keys(controls).find(key=>progress.settings.keys[key]===ev.code);
@@ -311,7 +319,7 @@ function hudFighter(f,cls,target){
 function launch(cfg){
  audio.enable();modal=null;scrollTo(0,0);
  const target=winsRequired(cfg);
- app.innerHTML='<main class="battle-page"><div class="battle-top"><span>'+cfg.arena.arena+'</span>'+btn('Пауза','pause','outlined')+'</div><section class="arena"><canvas id="battle" aria-label="Боевая арена"></canvas><div class="hud">'+hudFighter(cfg.player,'player',target)+'<div class="clock"><span class="timer">'+(cfg.rules?.time??99)+'</span><small>РАУНД <b id="round">1</b></small></div>'+hudFighter(cfg.enemy,'enemy',target)+'</div><div class="battle-banner"><b>РАУНД 1</b><small></small></div><div class="match-style"><small>СТИЛЬ</small> <b class="style-rank">Пассивный</b></div><div class="battle-overlay" hidden></div></section><div class="keyboard-hints"><span>'+kbd('left')+kbd('right')+' Ходьба</span><span>'+kbd('jump')+kbd('duck')+' Прыжок / стойка</span><span>'+kbd('light')+kbd('heavy')+' Атаки</span><span>'+kbd('ranged')+kbd('magic')+' Импульс / магия</span><span>'+kbd('dodge')+' Уклонение</span></div><div class="touch-controls"><div class="stick" aria-label="Восьмипозиционный джойстик"><i></i></div><div class="touch-actions">'+[['dodge','↝','Уклонение'],['ranged','◈','Импульс'],['magic','✦','Магия'],['light','J','Лёгкая атака'],['heavy','K','Тяжёлая атака']].map(([k,s,l])=>'<button data-touch="'+k+'" aria-label="'+l+'">'+s+'</button>').join('')+'</div></div></main>';
+ app.innerHTML='<main class="battle-page"><div class="battle-top"><span>'+cfg.arena.arena+'</span>'+btn('Пауза','pause','outlined')+'</div><section class="arena"><canvas id="battle" aria-label="Боевая арена"></canvas><div class="hud">'+hudFighter(cfg.player,'player',target)+'<div class="clock"><span class="timer">'+(cfg.rules?.time??99)+'</span><small>РАУНД <b id="round">1</b></small></div>'+hudFighter(cfg.enemy,'enemy',target)+'</div><div class="phase-note"></div><div class="battle-banner"><b>РАУНД 1</b><small></small></div><div class="match-style"><b class="ammo"></b> · <small>СТИЛЬ</small> <b class="style-rank">Пассивный</b></div><div class="battle-overlay" hidden></div></section><div class="keyboard-hints"><span>'+kbd('left')+kbd('right')+' Ходьба</span><span>'+kbd('jump')+kbd('duck')+' Прыжок / стойка</span><span>'+kbd('light')+kbd('heavy')+' Атаки</span><span>'+kbd('ranged')+kbd('magic')+' Импульс / магия</span><span>'+kbd('dodge')+' Уклонение</span></div><div class="touch-controls"><div class="stick" aria-label="Восьмипозиционный джойстик"><i></i></div><div class="touch-actions">'+[['dodge','↝','Уклонение'],['ranged','◈','Импульс'],['magic','✦','Магия'],['light','J','Лёгкая атака'],['heavy','K','Тяжёлая атака']].map(([k,s,l])=>'<button data-touch="'+k+'" aria-label="'+l+'">'+s+'</button>').join('')+'</div></div></main>';
  const canvas=document.querySelector('#battle');
  const fullscreenButton=document.fullscreenEnabled?btn('На весь экран','fullscreen','outlined'):'';
  app.querySelector('.battle-top').lastElementChild.insertAdjacentHTML('beforebegin',fullscreenButton);
@@ -331,13 +339,15 @@ function launch(cfg){
  const text=app.querySelector('.battle-banner');
  let hide=0;
  const show=(big,small='',period=650)=>{clearTimeout(hide);text.querySelector('b').textContent=big;text.querySelector('small').textContent=small;text.classList.add('show');hide=setTimeout(()=>text.classList.remove('show'),period);};
+ const score=phase=>{const s=scoreFor(cfg,phase);audio.scene(s.scenes,s.ambient,s.fallback);};
  const cue=(key,v)=>{
   const op=cfg.enemy;
   if(key==='result'){finish(cfg,v);return;}
-  if(key==='round'){const r=document.querySelector('#round');if(r)r.textContent=v;show('РАУНД '+v,roundRule(target),970);audio.play('round');}
+  if(key==='sound'){audio.play(v.name,v);return;}
+  if(key==='round'){score(0);const r=document.querySelector('#round');if(r)r.textContent=v;show(op.special&&v===1?op.name.toUpperCase():'РАУНД '+v,roundRule(target),970);audio.play('round');}
   else if(key==='fight'){show('БОЙ!',null,540);audio.play('start');}
-  else if(key==='warning'){show(v||'ТЕНЬ НАДВИГАЕТСЯ','ПРИГОТОВЬТЕСЬ УКЛОНИТЬСЯ',850);audio.play(op.id==='kion'?'roar':'warning');}
-  else if(key==='phase'){if(v===2)audio.scene('final','fire');}
+  else if(key==='warning'){show(v||'ТЕНЬ НАДВИГАЕТСЯ',v?.startsWith('Буря')?'УЙДИТЕ ИЗ МЕТКИ':({makuu:'ПРЫЖОК',beshte:'ПРЫЖОК',kion:'ПРИГНИТЕСЬ',scar:battle.enemy.phase===2?'ПРЫЖОК • УЙДИТЕ ИЗ МЕТКИ':'УКЛОНЕНИЕ',bunga:'ОТОЙДИТЕ',ono:'ЗАЙДИТЕ ЗА СПИНУ'})[op.id]||'УКЛОНЕНИЕ',710);audio.play(op.id==='kion'?'roar':'warning');}
+  else if(key==='phase'){score(v);}
   else if(key==='endRound'){show(v?'РАУНД ВАШ':'РАУНД СОПЕРНИКА','',1380);audio.play('round');}
   else if(key==='step')audio.play(['dirt','grass','wet','stone','stone'][v]);
   else if(key==='creature')audio.play(v);
@@ -345,8 +355,7 @@ function launch(cfg){
  };
  battle=new Battle(cfg,cue);
  if(cfg.carry)battle.player.hp=battle.player.maxHp*cfg.carry;
- const track=battleMusic(cfg);
- audio.scene(track.scene,['wind','wind','water','rain','fire'][cfg.arena.act],track.fallback);
+
  bindTouch();
  let previous=performance.now(),acc=0,ui=0;
  const loop=now=>{
@@ -405,7 +414,3 @@ function bindTouch(){
 document.addEventListener('pointerdown',()=>audio.enable(),{once:true});
 document.addEventListener('keydown',()=>audio.enable(),{once:true});
 go('home');
-readMusic(Object.keys(personalScenes)).then(entries=>{
- for(const [scene,file] of entries)if(file)audio.putClip(scene,file);
- if(page==='settings')render();
-}).catch(()=>{});

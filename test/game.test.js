@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {Battle,winsRequired} from '../src/battle.js';
 import {hero,campaign,trials} from '../src/world.js';
 import {gear,skills,load,normalize,build,award,unlocked,openAct,level} from '../src/progress.js';
+import {upgradePrice} from '../src/balance.js';
 import {pose,motion} from '../src/rig.js';
 import {battleMusic,personalScenes} from '../src/audio-library.js';
 import {opponentDifficulty} from '../src/ai.js';
@@ -11,8 +12,8 @@ const match=(enemy=campaign[0],more={})=>new Battle({player:hero,enemy,arena:ene
 const seeded=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 test('personal music routes training, ordinary opponents and bosses separately',()=>{
  const scenes=campaign.map(enemy=>battleMusic({mode:'campaign',enemy}).scene);
- assert.equal(scenes.filter(scene=>scene==='duel').length,21);
- assert.deepEqual(scenes.filter(scene=>scene!=='duel'),['janja','reirei','makuu','kion','scar']);
+ assert.equal(scenes.filter(scene=>scene==='duel').length,18);
+ assert.deepEqual(scenes.filter(scene=>scene!=='duel'),['janja','reirei','makuu','bunga','beshte','ono','kion','scar']);
  assert.equal(battleMusic({mode:'training',enemy:campaign[0]}).scene,'practice');
  assert.ok(scenes.every(scene=>personalScenes[scene]));
 });
@@ -140,31 +141,62 @@ test('Reirei reads repeated standing and crouching strikes against starter gear'
 });
 test('all campaign opponents reach their win targets with simulated input',()=>{
  const p=progress();
- assert.equal(campaign.length,26);assert.equal(gear.length,70);assert.equal(skills.length,30);
+ assert.equal(campaign.length,26);assert.equal(gear.length,89);assert.equal(skills.length,30);
  assert.equal(unlocked(p,campaign[1]),false);
  let i=0;
  for(const op of campaign){
   assert.ok(unlocked(p,op),op.id);
   p.skills=skills.filter(s=>s.level<=level(p)).sort((a,b)=>a.level-b.level||b.b-a.b).slice(0,level(p)-1).map(s=>s.id);
-  if(op.boss||op.order===0){
+  // Buy at the shop prices, prioritising the weapon and affordable reinforcements.
+  if(op.boss||op.order===0||op.level-build(p).weapon>=4){
+   const targetRank=op.boss?2:1;
    for(const slot of [0,1,2]){
-    const g=gear.filter(g=>g.slot===slot&&g.level<=level(p)&&g.price<=p.coins-140&&g.stones<=p.stones).at(-1);
-    if(g&&g.tier>0&&!p.owned[g.id]){p.owned[g.id]={rank:0,charms:[]};p.equipped[slot]=g.id;p.coins-=g.price;p.stones-=g.stones;}
-    const own=p.owned[p.equipped[slot]],cost=90+own.rank*74+(g?.tier||0)*18;
-    if(own.rank<5&&p.coins>=cost){own.rank++;p.coins-=cost;}
+    const g=gear.filter(g=>g.slot===slot&&g.level<=level(p)&&g.price<=p.coins&&g.stones<=p.stones).at(-1);
+    if(g&&g.tier>gear.find(x=>x.id===p.equipped[slot]).tier&&!p.owned[g.id]&&(op.boss||g.level-build(p)[['weapon','body','helm'][slot]]>=2)){p.owned[g.id]={rank:0,charms:[]};p.equipped[slot]=g.id;p.coins-=g.price;p.stones-=g.stones;}
+    const equipped=gear.find(g=>g.id===p.equipped[slot]),own=p.owned[equipped.id];
+    while(own.rank<targetRank&&p.coins>=upgradePrice(equipped,own.rank)){
+      p.coins-=upgradePrice(equipped,own.rank);own.rank++;
+    }
    }
-   if(!p.owned['3-2']&&level(p)>=7&&p.coins>=211){
-    p.owned['3-2']={rank:0,charms:[]};p.equipped[3]='3-2';p.coins-=211;
+   if(op.boss&&p.shards>=18&&!p.owned[p.equipped[2]].charms.length){
+    p.owned[p.equipped[2]].charms.push(2);p.shards-=18;
+   }
+   if(!p.owned['3-2']&&level(p)>=7&&p.coins>=130){
+    p.owned['3-2']={rank:0,charms:[]};p.equipped[3]='3-2';p.coins-=130;
    }
   }
   const config={mode:'campaign',enemy:op,player:hero,arena:op,difficulty:opponentDifficulty(op,'campaign'),gear:build(p)};
   let b;
   for(let strategy=0;strategy<=8;strategy++){
-   b=play(new Battle(config,()=>{},seeded(strategy+17)),(match,frame)=>bot(match,frame,strategy%3));
+   b=play(new Battle(config,()=>{},seeded(strategy+17)),(match,frame)=>{
+    if(strategy<3)return bot(match,frame,strategy);
+    if(frame%8)return;
+    for(const k of match.keys)match.release(k);
+    const a=match.player,e=match.enemy,gap=Math.abs(e.x-a.x),dir=e.x>a.x?'right':'left';
+    if(gap>123)match.press(dir);
+    if(a.action||a.stun)return;
+    const rnd=match.random;
+    if(e.action?.damage&&e.action.t>4&&e.action.t<e.action.pre&&rnd()<.6){
+     if(e.action.low)match.press('dodge');else match.release(dir);
+    }else if(gap>180&&a.charges&&!a.rangeCool&&rnd()<.22)match.press('ranged');
+    else if(gap<172){
+     if(e.rig.reptile||rnd()<.24)match.press('duck');
+     if(rnd()<.1&&!a.cool&&a.energy>=53)match.press('magic');
+     else match.press(rnd()<.53?'light':'heavy');
+    }
+   });
    if(b.stage==='done'&&b.wins===b.winsRequired)break;
+   if(b.stage==='done'){
+    award(p,config,{win:false,style:2,wins:b.wins,hits:b.hits});
+    const lowest=[0,1,2].sort((a,b)=>p.owned[p.equipped[a]].rank-p.owned[p.equipped[b]].rank)[0];
+    const g=gear.find(x=>x.id===p.equipped[lowest]),owned=p.owned[g.id];
+    const cost=upgradePrice(g,owned.rank);
+    if(owned.rank<4&&p.coins>=cost){p.coins-=cost;owned.rank++;}
+    config.gear=build(p);
+   }
   }
   assert.equal(b.stage,'done',op.id);
-  assert.equal(b.wins,winsRequired(config),op.id+' rounds '+b.wins+':'+b.losses);
+  assert.equal(b.wins,winsRequired(config),op.id+' rounds '+b.wins+':'+b.losses+' level '+level(p)+' gear '+JSON.stringify(config.gear));
   award(p,config,{win:true,style:3,hits:b.hits,wins:b.wins});
   i++;
  }

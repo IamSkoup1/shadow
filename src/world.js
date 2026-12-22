@@ -43,6 +43,7 @@ export const campaign = rows.map(([id,name,species,arena,ai,line,after,special],
   if (ix===0 || act!==gameAct(ix-1)) cursor=0;
   const order=cursor++;
   const boss=order===lengths[act]-1;
+  special??=({bunga:'Клубок пыли',ono:'Восходящий поток'})[id];
   return {id,name,species,arena,ai,line,after,special,act,order,boss,ix,
     level:act*10+1+Math.floor(order*9/(lengths[act]-1)), tint:(ix%5-2)*9};
 });

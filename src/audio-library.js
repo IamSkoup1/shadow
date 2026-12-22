@@ -1,14 +1,37 @@
-const bossMusic = {
-  janja:'janja',reirei:'reirei',makuu:'makuu',kion:'kion',scar:'scar'
+import { campaign, modes } from './world.js';
+
+// "duel" and "practice" are the original database keys. Keep existing playlists.
+export const themes = {
+  main: ['menu', 'practice', 'duel'],
+  bosses: campaign.filter(e => e.special).map(e => e.id),
+  minions: campaign.filter(e => !e.special).map(e => e.id),
 };
 export const personalScenes = {
-  menu:'Главное меню',practice:'Тренировка',duel:'Обычные бои',
-  janja:'Джанджа',reirei:'Рей-Рей',makuu:'Маку',kion:'Кайон',scar:'Шрам',final:'Шрам · финальная фаза'
+  menu:'Главное меню', practice:'Тренировка', duel:'Приспешники',
+  ...Object.fromEntries([...themes.bosses,...themes.minions].map(id=>[id,campaign.find(e=>e.id===id).name])),
+  fuli:'Фули · свободный бой',shop:'Арсенал',map:'Карта',
+  win:'Победа',loss:'Поражение',credits:'Финальные титры',
+  ...Object.fromEntries(modes.filter(([id])=>id!=='training').map(([id,name])=>['mode-'+id,'Режим · '+name])),
+  ...Object.fromEntries(campaign.filter(e=>e.special).flatMap(e=>[
+    [e.id+'-0',e.name+' · начало'],[e.id+'-3',e.name+' · легендарная фаза']])),
+  'scar-1':'Шрам · огненный дух','kion-1':'Кайон · второе дыхание',final:'Шрам · финальная фаза'
 };
 export const battleMusic = ({mode,enemy}) => ({
-  scene:mode==='training'?'practice':bossMusic[enemy.id]||'duel',
-  fallback:mode==='training'?'fight-0':'fight-'+enemy.ix
+  scene:mode==='training'?'practice':themes.bosses.includes(enemy.id)?enemy.id:'duel',
+  fallback:mode==='training'?'fight-0':'fight-'+Math.max(0,enemy.ix)
 });
+export function scoreFor(cfg,phase=0){
+ const {enemy:e,mode}=cfg;
+ const base=battleMusic(cfg);
+ const ambient=['wind','wind','water','rain','fire'][cfg.arena.act];
+ if(mode==='training')return {scenes:['practice'],fallback:base.fallback,ambient};
+ const scenes=[];
+ if(base.scene!=='duel')scenes.push(phase===2?'final':e.id+'-'+phase);
+ scenes.push(e.id,'mode-'+mode);
+ if(base.scene==='duel' && themes.minions.includes(e.id))scenes.push('duel');
+ const fallback=phase===2?'final':phase===1?(e.id==='scar'?'fight-24':'fight-17'):phase===3?'fight-23':base.fallback;
+ return {scenes,fallback,ambient};
+}
 export const music = {
   "menu": "m-menu.ogg",
   "shop": "m-shop.ogg",
@@ -45,6 +68,20 @@ export const music = {
   "fight-25": "m-fight-25.ogg"
 };
 export const sounds = {
+  heavy:['s-cloth-heavy.ogg','s-armor-light.ogg','s-stone01.ogg'],
+  cloth:['s-cloth.ogg','s-cloth-heavy.ogg'],
+  cheetah:['s-bite-small2.ogg','s-mnstr2.ogg'],
+  badger:['s-mnstr4.ogg','s-bite-small.ogg'],
+  hippo:['s-mnstr13.ogg','s-mnstr12.ogg'],
+  lion:['s-mnstr7.ogg','s-wolfman.ogg'],
+  spirit:['s-mnstr13.ogg','s-shade6.ogg'],
+  egret:['s-shade2.ogg','s-swing3.ogg'],
+  vulture:['s-shade9.ogg','s-mnstr2.ogg'],
+  croc:['s-mnstr12.ogg','s-shade2.ogg'],
+  monitor:['s-mnstr7.ogg','s-shade9.ogg'],
+  skink:['s-shade2.ogg','s-bite-small2.ogg'],
+  gecko:['s-bite-small.ogg','s-shade6.ogg'],
+  cobra:['s-shade6.ogg','s-shade9.ogg'],
   "menu": [
     "s-interface1.ogg",
     "s-interface2.ogg"

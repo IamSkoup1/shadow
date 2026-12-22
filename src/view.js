@@ -1,3 +1,4 @@
+import {zones,atmosphere,missile} from './visuals.js';
 import {paintFighter,model,pose} from './rig.js';
 import {arenaArt} from './world.js';
 import {ranks,rank} from './battle.js';
@@ -9,12 +10,13 @@ function texture(path){
 }
 export function portrait(canvas,c,opts={}){
  const ctx=canvas.getContext('2d'),f=model(c,opts.form);
+ if(opts.gear)f.gear=opts.gear;
  f.dir=opts.dir||1;f.pose=pose(f);
- paintFighter(ctx,f,canvas.width*.53,canvas.height*.94,Math.min(canvas.width/264,canvas.height/125)*.93,{color:opts.color});
+ paintFighter(ctx,f,canvas.width*(f.dir===1?.55:.45),canvas.height*.94,Math.min(canvas.width/(253*f.rig.sx),canvas.height/(128*f.rig.sy))*.93,{color:opts.color});
 }
 const seed=n=>((Math.sin(n*57.821+20.941)*4517.672)%1+1)%1;
 const colors=['#4b281a','#28213e','#284942','#333748','#5c281d'];
-function grass(ctx,base,age,op){
+function grass(ctx,base,age,op,b){
  ctx.fillStyle=base;
  ctx.beginPath();ctx.moveTo(0,524);
  for(let x=0;x<=1200;x+=6){
@@ -22,7 +24,7 @@ function grass(ctx,base,age,op){
   const y=514+seed(x)*26;
   const blade=seedN*(x<145||x>1055?82:34)+4;
   ctx.lineTo(x-3,y);
-  ctx.quadraticCurveTo(x+2,y-blade*.57,x-7+Math.sin(age*.035+x*.023)*9,y-blade);
+  ctx.quadraticCurveTo(x+2,y-blade*.57,x-7+Math.sin(age*.035+x*.023)*9+(b.wind?22*b.enemy.dir:0)+(Math.abs(x-b.player.x)<68?b.player.vx*3:Math.abs(x-b.enemy.x)<74?b.enemy.vx*3:0),y-blade);
   ctx.quadraticCurveTo(x+3,y-blade*.82,x+5,y);
  }
  ctx.lineTo(1200,560);ctx.lineTo(0,560);ctx.closePath();ctx.fill();
@@ -37,7 +39,7 @@ function sky(ctx,b,view){
  if(bg.complete&&bg.naturalWidth){
   const reflect=act===2||op.id==='beshte';
   const viewX=op.order*16;
-  if(b.cfg.eclipse||op.ix===23||op.ix===24)ctx.filter='hue-rotate('+op.tint+'deg) saturate('+(b.cfg.eclipse?.63:.85)+')';
+  if(b.settings.quality!=='low'&&(b.cfg.eclipse||op.ix===23||op.ix===24))ctx.filter='hue-rotate('+op.tint+'deg) saturate('+(b.cfg.eclipse?.63:.85)+')';
   const bgY=view.top-12;
   const bgHeight=Math.max(574,560-view.top);
   const bgWidth=Math.max(width+114+viewX*2,bgHeight*1.75);
@@ -80,11 +82,7 @@ function sky(ctx,b,view){
 }
 function effect(ctx,p,b){
  const y=b.ground-p.y;
- if(p.kind==='echo'){
-   ctx.save();ctx.globalAlpha=Math.min(.48,p.life/38);
-   paintFighter(ctx,{...p.owner,y:0,dir:p.dir,aura:20},p.x,b.ground,1.05,{color:false});
-   ctx.restore();return;
- }
+ if(missile(ctx,p,b))return;
  ctx.save();ctx.translate(p.x,y);ctx.scale(p.dir,1);ctx.strokeStyle=p.color;ctx.fillStyle=p.color;
  if(b.settings.lighting!==false){ctx.shadowBlur=18;ctx.shadowColor=p.color;}
  ctx.lineWidth=3;
@@ -119,12 +117,19 @@ export function draw(canvas,b){
  ctx.setTransform(scale,0,0,scale,side*scale,top*scale);
  ctx.save();
  ctx.translate(Math.sin(b.age*2.3)*b.shake,Math.cos(b.age*2.8)*b.shake*.56);
- sky(ctx,b,view);lionCloud(ctx,b);
  const {player,enemy,ground}=b;
+ const center=(player.x+enemy.x)*.5,gap=Math.abs(player.x-enemy.x);
+ const intro=b.stage==='ready'&&enemy.c.special&&b.round===1?Math.min(1,b.delay/70):0;
+ const goal=1+Math.max(0,1-gap/630)*.23+(b.grapple||b.slow?.09:0)+intro*.32;
+ b.zoom+=(goal-b.zoom)*.075;
+ const focus=center+(enemy.x-center)*intro;
+ ctx.translate((1-b.zoom)*focus,(1-b.zoom)*344);ctx.scale(b.zoom,b.zoom);
+ sky(ctx,b,view);lionCloud(ctx,b);zones(ctx,b);
  for(const f of [player,enemy]){
-  const alpha=f.action?.dodge?.62:1;
+  const alpha=f.clone&&f.id==='reirei'?.38:f.action?.dodge?.62:1;
+  for(const ghost of f.trail)paintFighter(ctx,{...f,...ghost,action:null},ghost.x,ground,1,{alpha:.1});
   ctx.fillStyle='#130e0b67';ctx.beginPath();ctx.ellipse(f.x,ground+5,65*f.rig.sx*(1-f.y/300),7,0,0,Math.PI*2);ctx.fill();
-  if(f.clone){ctx.save();ctx.filter='sepia(1) hue-rotate(225deg)';paintFighter(ctx,f,f.x-f.dir*43,ground,1,{alpha:.35});ctx.restore();}
+  if(f.clone){ctx.save();paintFighter(ctx,f,f.x-f.dir*(59+35*Math.sin(b.age*.067)),ground,1,{alpha:.45,color:true});ctx.restore();}
   if(f.barrier){ctx.beginPath();ctx.strokeStyle='#c3c9a568';ctx.ellipse(f.x,ground-f.y-42,91,55,0,0,Math.PI*2);ctx.stroke();}
   paintFighter(ctx,f,f.x,ground,1,{alpha});
  }
@@ -132,7 +137,7 @@ export function draw(canvas,b){
  for(const a of b.particles){
   ctx.globalAlpha=Math.min(1,a.life/22);ctx.fillStyle=a.color;ctx.fillRect(a.x,ground-a.y,a.size*1.5,a.size);
  }
- ctx.globalAlpha=1;grass(ctx,'#150e0deb',b.age,b.cfg.arena);
+ ctx.globalAlpha=1;atmosphere(ctx,b);grass(ctx,'#150e0deb',b.age,b.cfg.arena,b);
  if(b.cfg.rules?.fog){
   const g=ctx.createRadialGradient(player.x,ground-player.y-70,62,player.x,ground-player.y-70,392);
   g.addColorStop(0,'#14121b00');g.addColorStop(1,'#14121bf5');ctx.fillStyle=g;ctx.fillRect(0,80,1200,480);
@@ -153,5 +158,7 @@ export function updateHud(el,b){
   const won=f.player?b.wins:b.losses;
   set('.'+cls+' .round-wins',('◆ '.repeat(won)+'◇ '.repeat(Math.max(0,b.winsRequired-won))).trimEnd());
  }
+ set('.phase-note',b.enemy.enraged?'Буря':b.enemy.id==='scar'?['I · Тень','II · Огненный дух','III · Источник тени'][b.enemy.phase]:b.enemy.id==='kion'&&b.enemy.phase?'II · Рык Предков':'');
+ set('.ammo','◈ '+b.player.charges+(b.player.rangeCool?' · '+Math.ceil(b.player.rangeCool/60)+' с':'')+'    ✦ '+(b.player.cool?Math.ceil(b.player.cool/60)+' с':Math.floor(b.player.energy)));
  set('.timer',String(Math.max(0,Math.ceil(b.time))).padStart(2,'0'));set('.style-rank',ranks[rank(b.score)]);
 }
