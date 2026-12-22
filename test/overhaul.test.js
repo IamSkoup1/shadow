@@ -4,7 +4,7 @@ import { Battle } from '../src/battle.js';
 import { campaign, hero } from '../src/world.js';
 import { normalize, load, build, gear, resetProgress, openAct, unlocked, level } from '../src/progress.js';
 import { forecast, impact } from '../src/balance.js';
-import { model, pose } from '../src/rig.js';
+import { model, pose, strike } from '../src/rig.js';
 import { manual, moves } from '../src/moves.js';
 import { demo } from '../src/lesson.js';
 import { spells, relics } from '../src/arsenal.js';
@@ -86,6 +86,73 @@ test('space retreats without spinning, directional rolls gather limbs, turn once
     assert.ok(distance > 30 && distance < 110);
   }
 });
+test('jump strikes tuck once, land upright and keep their forward swipe', () => {
+  for (const gravity of [1, 0.57]) {
+    for (const id of ['flip', 'air1', 'air3', 'wall']) {
+      const b = fight(),
+        f = b.player;
+      b.cfg.rules = { gravity };
+      b.enemy.x = 1060;
+      if (id === 'wall') f.x = b.left + 20;
+      b.press('jump');
+      if (id.startsWith('air')) steps(b, 7);
+      b.press(id === 'air1' ? 'right' : 'left');
+      b.press(id === 'wall' ? 'dodge' : 'heavy');
+      steps(b, 1);
+      b.clearInput();
+      assert.equal(f.action.id, id);
+      let last = 0,
+        tucked = false;
+      const full = id !== 'air3';
+      for (let i = 0; f.action && i < 60; i++) {
+        const r = f.pose,
+          m = f.action;
+        const angle = r.roll.angle;
+        assert.ok(Math.abs(last - angle) < 0.54, id);
+        if (full) assert.ok((angle - last) * m.turns >= 0, id);
+        else assert.ok(Math.abs(angle) < 0.4);
+        if (Math.abs(Math.abs(angle) - Math.PI) < 0.3) {
+          tucked = true;
+          assert.ok(r.fls.every((l) => l.foot.y < -7));
+          assert.ok(r.tail.every((t) => Math.abs(t.x) < 40));
+        }
+        if (!f.y) {
+          assert.ok(Math.abs(Math.sin(angle)) < 1e-6 && Math.cos(angle) > 0);
+          assert.ok(Math.abs(r.fls[3].foot.y) < 1e-6);
+        }
+        if (m.t >= m.pre && m.t < m.pre + m.active) {
+          const hit = strike(f, m);
+          assert.ok(hit.x > f.x);
+          assert.equal(hit.x, f.x + r.swipe.x * r.p.sx);
+        }
+        last = angle;
+        steps(b, 1);
+      }
+      assert.ok(!f.action);
+      assert.equal(tucked, full);
+      assert.ok(Math.abs(last - (full ? moves[id].turns * 2 * Math.PI : 0)) < 1e-6);
+    }
+  }
+});
+test('late jump strikes do not force a somersault through the floor', () => {
+  const b = fight(),
+    f = b.player;
+  b.press('jump');
+  steps(b, 34);
+  assert.ok(f.y > 12 && f.vy < 0);
+  b.press('right');
+  b.press('heavy');
+  steps(b, 1);
+  b.clearInput();
+  assert.equal(f.action.id, 'air1');
+  while (f.action) {
+    assert.ok(Math.abs(f.pose.roll.angle) < 0.4);
+    if (!f.y) assert.ok(Math.abs(f.pose.roll.angle) < 1e-6);
+    steps(b, 1);
+  }
+  assert.equal(f.y, 0);
+});
+
 test('reset restores a new campaign with player preferences and no unlocked rewards', () => {
   const completed = load();
   const ids = campaign.map((e) => e.id);

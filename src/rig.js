@@ -115,9 +115,17 @@ const circle = (x, y, r, tag) => ({ x, y, r, tag });
 // to the ground, with a single eased revolution between takeoff and landing.
 function rollPose(p, action, phase, hip, chest, head, legs, tail) {
   const smooth = (t) => t * t * (3 - 2 * t);
-  const tuck = smooth(Math.min(1, Math.min(phase, 1 - phase) / 0.22));
-  const t = Math.max(0, Math.min(1, (phase - 0.12) / 0.76));
-  const angle = action.turns * TAU * (t - Math.sin(TAU * t) * 0.105);
+  const flight = action.flight;
+  if (flight) phase = Math.min(1, action.t / flight);
+  // A late input or a fast dive leaves too little air time for a full somersault.
+  const short = flight && flight < 21;
+  const tuck = short
+    ? Math.sin(Math.PI * phase) ** 2 * Math.min(0.45, flight * 0.027)
+    : smooth(Math.min(1, Math.min(phase, 1 - phase) / (flight ? 0.27 : 0.22)));
+  const t = Math.max(0, Math.min(1, flight ? (phase - 0.08) / 0.84 : (phase - 0.12) / 0.76));
+  const angle = short
+    ? tuck * (action.dive ? 0.8 : action.turns * 0.65)
+    : action.turns * TAU * (t - Math.sin(TAU * t) * (flight ? 0.074 : 0.105));
   const pivot = p.thick + 22;
   const gather = (joint, x, y) => {
     joint.x += (x - joint.x) * tuck;
@@ -141,7 +149,8 @@ function rollPose(p, action, phase, hip, chest, head, legs, tail) {
     gather(tail[i], -15 - radius * Math.sin(a), -pivot - 4 + radius * (1 - Math.cos(a)));
   }
   // Lower onto the curved back between the two shoulder contacts.
-  const settle = action.id === 'vault' ? 0 : tuck * (Math.cos(angle) < 0 ? 10 : 3) * Math.cos(angle) ** 4;
+  const settle =
+    flight || action.id === 'vault' ? 0 : tuck * (Math.cos(angle) < 0 ? 10 : 3) * Math.cos(angle) ** 4;
   return { angle, pivot, settle };
 }
 
@@ -190,15 +199,16 @@ export function pose(f) {
           [9, 14, 32, 0, 0, 0],
           [-2, -16, 18, 0, 0, 0],
         ];
-  const rolling = action?.dodge && action.turns;
+  const rolling = action?.turns && (action.dodge || action.flight);
   const canCurl = rolling && !p.snake && !p.reptile && !p.bird && p.mass < 1.4;
-  const data = rolling
-    ? canCurl
-      ? motion.idle
-      : motion.dodge
-    : f.result
-      ? endPose[f.finish] || motion[id]
-      : action?.pose || motion[id] || motion.idle;
+  const data =
+    rolling && action.dodge
+      ? canCurl
+        ? motion.idle
+        : motion.dodge
+      : f.result
+        ? endPose[f.finish] || motion[id]
+        : action?.pose || motion[id] || motion.idle;
   const phase = action ? Math.min(1, action.t / Math.max(1, action.total)) : 0;
   const ramp = action ? Math.min(1, action.t / Math.max(1, action.pre)) : 0;
   const release = action ? Math.max(0, (action.t - action.pre - action.active) / Math.max(1, action.rec)) : 0;
@@ -266,6 +276,7 @@ export function pose(f) {
   if (f.c.species === 'badger') head.y += 6;
   if (f.id === 'scar' && f.phase === 2) head.y -= 18;
   const fls = [];
+  const lift = action?.flight ? Math.min(1, f.y / 18) : Number(airborne);
   for (let i = 0; i < 4; i++) {
     const hind = i < 2;
     const root = hind ? hip : chest;
@@ -281,9 +292,11 @@ export function pose(f) {
         : root.x - (hind ? -p.back + 1 : p.front - 17));
     const step = walking ? Math.sin(swing * Math.PI) * (p.reptile ? 7 : Math.min(23, 7 + Math.abs(f.vx) * 3)) : 0;
     const raised = data[3] && i >= 2 && (i === 2 || data[3] === 2);
+    // The far foreleg takes the weight on landing while the near paw strikes.
+    const extension = raised ? peak * (action?.flight && i === 3 ? lift : 1) : 0;
     const foot = {
-      x: footX + (raised ? data[4] * peak : 0) + (airborne ? (i < 2 ? -10 : 10) : 0),
-      y: -(airborne ? (i % 2 === 0 ? 16 : 23) : step) - (raised ? (20 + data[5]) * peak : 0),
+      x: footX + data[4] * extension + lift * (hind ? -10 : 10),
+      y: -lift * (i % 2 === 0 ? 16 : 23) - step - (20 + data[5]) * extension,
     };
     const knee = { x: root.x * 0.45 + foot.x * 0.55 + (hind ? 10 : -4), y: root.y * 0.47 + foot.y * 0.53 };
     if (p.reptile) {
@@ -355,6 +368,15 @@ export function pose(f) {
       tail[i].y = hip.y + 25 * Math.sin(u * 2.56) + u * (8 * Math.sin(f.age * 0.081 - 1) - (f.tailLag || 0) * 1.6);
     }
   }
+  // The forward swipe keeps its reach even when the fighter tucks into a ball.
+  const swipe = action?.flight ? localStrike(p, { chest, head, fls, tail }, action, false) : null;
+  if (action?.flight && f.land) {
+    const land = Math.sin((Math.PI * f.land) / 8) * 8;
+    chest.y += land;
+    head.y += land;
+    fls[2].root.y += land;
+    fls[3].root.y += land;
+  }
   const roll = canCurl ? rollPose(p, action, phase, hip, chest, head, fls, tail) : null;
   const circles = [
     circle(hip.x, hip.y, p.thick * 0.84, 'body'),
@@ -379,6 +401,7 @@ export function pose(f) {
     }
   }
   return {
+    swipe,
     roll,
     p,
     id,
@@ -406,6 +429,9 @@ export function world(f, b) {
 export const hurts = (f) => (f.pose || pose(f)).circles.map((b) => world(f, b));
 export function strike(f, move, near = false) {
   const r = f.pose || pose(f);
+  return world(f, !near && r.swipe && move.id === r.id ? r.swipe : localStrike(f.rig, r, move, near));
+}
+function localStrike(p, r, move, near) {
   const root = move.part === 'tail' ? r.tail[3] : move.part === 'head' ? r.head : r.fls[2].foot;
   const direction = move.back ? -1 : 1;
   const x = near
@@ -414,13 +440,13 @@ export function strike(f, move, near = false) {
       ? root.x - direction * 6
       : Math.max(root.x + 4, r.chest.x + 13) + move.reach * 0.36;
   const y = move.low
-    ? f.rig.reptile
+    ? p.reptile
       ? -21
       : -24
     : move.high
       ? Math.min(root.y - 10, -77)
       : (r.chest.y + root.y) * 0.5 - 4;
-  return world(f, { x, y, r: near ? 24 : move.reach * 0.36 + 14 });
+  return { x, y, r: near ? 24 : move.reach * 0.36 + 14 };
 }
 function line(ctx, points, width, color) {
   ctx.beginPath();
@@ -593,7 +619,10 @@ export function paintFighter(ctx, f, x, ground, scale = 1, options = {}) {
   ctx.save();
   ctx.translate(x, ground - f.y * scale);
   ctx.scale(f.dir * p.sx * scale, p.sy * scale);
-  const turn = f.action?.dodge ? 0 : f.action?.turns || 0;
+  const turn = f.action?.dodge || f.action?.flight ? 0 : f.action?.turns || 0;
+  if (options.alpha !== undefined) ctx.globalAlpha *= options.alpha;
+  if (f.flash) ctx.globalAlpha *= 0.86;
+  if (r.swipe) ctx.save();
   if (r.roll) {
     ctx.translate(0, -r.roll.pivot + r.roll.settle);
     ctx.rotate(r.roll.angle);
@@ -612,8 +641,6 @@ export function paintFighter(ctx, f, x, ground, scale = 1, options = {}) {
     ctx.scale(1 - 0.34 * tuck, 1 - 0.16 * tuck);
     ctx.translate(0, pivot);
   }
-  if (options.alpha !== undefined) ctx.globalAlpha *= options.alpha;
-  if (f.flash) ctx.globalAlpha *= 0.86;
   if (spirit || f.aura) {
     const haze = ctx.createRadialGradient(0, -p.h, 8, 0, -p.h, 103);
     haze.addColorStop(0, spirit ? '#ff60148c' : '#a2fdbe6a');
@@ -768,6 +795,7 @@ export function paintFighter(ctx, f, x, ground, scale = 1, options = {}) {
     ctx.closePath();
     ctx.stroke();
   }
+  if (r.swipe) ctx.restore();
   if (
     f.action &&
     f.action.t >= f.action.pre &&
@@ -782,9 +810,11 @@ export function paintFighter(ctx, f, x, ground, scale = 1, options = {}) {
       : '#f8e3bb';
     ctx.globalAlpha *= 0.7;
     ctx.lineWidth = 2;
+    const x = r.swipe ? r.swipe.x - 22 : chest.x + 43;
+    const y = r.swipe ? r.swipe.y : chest.y;
     for (let i = 0; i < 3; i++) {
       ctx.beginPath();
-      ctx.ellipse(chest.x + 43 - i * 8, chest.y + i * 6, 33, 24, -0.42, -0.83, 0.93);
+      ctx.ellipse(x - i * 8, y + i * 6, 33, 24, -0.42, -0.83, 0.93);
       ctx.stroke();
     }
   }

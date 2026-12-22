@@ -120,6 +120,9 @@ export class Battle {
     this.queue = [];
     this.keys.clear();
   }
+  gravity(f) {
+    return (f.rig.bird ? 0.3 : 0.62) * (this.cfg.rules?.gravity || 1);
+  }
   jump(f) {
     if (f.y > 2 || f.stun || f.action || f.land > 4 || f.root) return false;
     f.vy = (f.rig.bird ? 8.3 : 11.4) * (1 + (f.gear.jump || 0));
@@ -215,6 +218,13 @@ export class Battle {
       f.y = 1;
     }
     if (m.dive && f.y > 2) f.vy = -8.3;
+    if (m.turns && !dash && f.y > 0) {
+      // Position advances before gravity each tick. Finish before landing or a chain cancel.
+      const g = this.gravity(f);
+      const v = f.vy + g / 2;
+      const flight = Math.ceil((v + Math.sqrt(v * v + 2 * g * f.y)) / g);
+      f.action.flight = Math.min(flight, pre + m.active + 5);
+    }
     if (m.damage || item) {
       f.history.push(id);
       if (f.history.length > 12) f.history.shift();
@@ -362,7 +372,7 @@ export class Battle {
     f.travel += Math.abs(f.x - oldX);
     if (f.y > 0 || f.vy > 0) {
       f.y += f.vy;
-      f.vy -= (f.rig.bird ? 0.3 : 0.62) * (this.cfg.rules?.gravity || 1);
+      f.vy -= this.gravity(f);
       if (f.rig.bird && f.y > 80) f.vy = Math.min(f.vy, -0.5);
       if (f.glide > 0) {
         f.glide--;
