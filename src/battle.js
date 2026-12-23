@@ -13,9 +13,8 @@ const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const attacks = ['light', 'heavy', 'ranged', 'magic', 'dodge'];
 export function winsRequired({ mode, enemy }) {
   if (mode === 'training') return 0;
-  if (!enemy.boss) return 3;
-  if (enemy.id === 'scar') return 6;
-  return enemy.act < 3 ? 4 : 5;
+  if (enemy.id === 'scar') return 5;
+  return enemy.boss && enemy.id !== 'janja' ? 4 : 3;
 }
 export class Battle {
   constructor(cfg, signal = () => {}, random = Math.random) {

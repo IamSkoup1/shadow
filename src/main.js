@@ -1,4 +1,5 @@
 import './style.css';
+import {touchPanel,bindTouch} from './touch.js';
 import {acts,campaign,hero,roster,findFighter,roles,trials,modes,arenaArt} from './world.js';
 import {gear,item,categories,rarities,branches,skills,effectLabels,charms,controls,controlLabels,achievements,load,store,resetProgress,normalize,level,points,unlocked,openAct,build,award,canSkip,previewSkip,xpStep} from './progress.js';
 import {Battle,ranks,winsRequired} from './battle.js';
@@ -17,7 +18,7 @@ let progress=load();
 let audio=new Sound(progress.settings);
 let page='home', actIndex=openAct(progress), eclipse=false, slot=0, gearTab='shop', bestIndex=0;
 let modal=null, battle=null, frame=0, lastResult=null, newKey=null, chain=0, carry=1;
-let battleResize=null, battleFullscreen=null;
+let battleResize=null, battleFullscreen=null, resetTouch=null;
 let practice='idle', freePlayer='fuli', freeEnemy='cheezi', freeArena=0, toastTimer=0;
 const xp=()=>level(progress);
 const beaten=()=>progress.wins.length;
@@ -221,7 +222,7 @@ function campaignPrep(op,story=false){
 }
 function leaveFight(){
  if(!battle)return;
- cancelAnimationFrame(frame);battle=null;
+ cancelAnimationFrame(frame);resetTouch?.();resetTouch=null;battle=null;
  battleResize?.disconnect();battleResize=null;
  if(battleFullscreen?.owned&&document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{});
  battleFullscreen=null;
@@ -407,23 +408,30 @@ window.addEventListener('keydown',ev=>{
  else if(ev.code==='Escape'&&modal){ev.preventDefault();action('close');}
 });
 window.addEventListener('keyup',ev=>{if(battle){const k=Object.keys(controls).find(key=>progress.settings.keys[key]===ev.code);if(k)battle.release(k);}});
-window.addEventListener('blur',()=>battle?.clearInput());
+function clearControls(){resetTouch?.();battle?.clearInput();}
+window.addEventListener('blur',clearControls);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearControls();});
 function hudFighter(f,cls,target){
  return '<div class="fighter-hud '+cls+'"><span class="name">'+f.name+'</span><div class="health"><i></i></div><div class="energy"><i></i></div><small class="round-wins">'+('◇ '.repeat(target).trimEnd())+'</small></div>';
 }
 function launch(cfg){
  audio.enable();modal=null;scrollTo(0,0);
  const target=winsRequired(cfg);
- app.innerHTML='<main class="battle-page"><div class="battle-top"><span>'+cfg.arena.arena+'</span>'+btn('Пауза','pause','outlined')+'</div><section class="arena"><canvas id="battle" aria-label="Боевая арена"></canvas><div class="hud">'+hudFighter(cfg.player,'player',target)+'<div class="clock"><span class="timer">'+(cfg.rules?.time??99)+'</span><small>РАУНД <b id="round">1</b></small></div>'+hudFighter(cfg.enemy,'enemy',target)+'</div><div class="phase-note"></div><div class="battle-banner"><b>РАУНД 1</b><small></small></div><div class="match-style"><b class="ammo"></b> · <small>СТИЛЬ</small> <b class="style-rank">Пассивный</b></div><div class="battle-overlay" hidden></div></section><div class="keyboard-hints"><span>'+kbd('left')+kbd('right')+' Ходьба</span><span>'+kbd('jump')+kbd('duck')+' Прыжок / стойка</span><span>'+kbd('light')+kbd('heavy')+' Атаки</span><span>'+kbd('ranged')+kbd('magic')+' Импульс / магия</span><span>'+kbd('dodge')+' Уклонение</span></div><div class="touch-controls"><div class="stick" aria-label="Восьмипозиционный джойстик"><i></i></div><div class="touch-actions">'+[['dodge','↝','Уклонение'],['ranged','◈','Импульс'],['magic','✦','Магия'],['light','J','Лёгкая атака'],['heavy','K','Тяжёлая атака']].map(([k,s,l])=>'<button data-touch="'+k+'" aria-label="'+l+'">'+s+'</button>').join('')+'</div></div></main>';
+ app.innerHTML='<main class="battle-page"><div class="battle-top"><span>'+cfg.arena.arena+'</span>'+btn('Пауза','pause','outlined')+'</div><section class="arena"><canvas id="battle" aria-label="Боевая арена"></canvas><div class="hud">'+hudFighter(cfg.player,'player',target)+'<div class="clock"><span class="timer">'+(cfg.rules?.time??99)+'</span><small>РАУНД <b id="round">1</b></small></div>'+hudFighter(cfg.enemy,'enemy',target)+'</div><div class="phase-note"></div><div class="battle-banner"><b>РАУНД 1</b><small></small></div><div class="match-style"><b class="ammo"></b> · <small>СТИЛЬ</small> <b class="style-rank">Пассивный</b></div><div class="battle-overlay" hidden></div></section><div class="keyboard-hints"><span>'+kbd('left')+kbd('right')+' Ходьба</span><span>'+kbd('jump')+kbd('duck')+' Прыжок / стойка</span><span>'+kbd('light')+kbd('heavy')+' Атаки</span><span>'+kbd('ranged')+kbd('magic')+' Импульс / магия</span><span>'+kbd('dodge')+' Уклонение</span></div>'+touchPanel()+'</main>';
  const canvas=document.querySelector('#battle');
  const fullscreenButton=document.fullscreenEnabled?btn('На весь экран','fullscreen','outlined'):'';
  app.querySelector('.battle-top').lastElementChild.insertAdjacentHTML('beforebegin',fullscreenButton);
  const arena=app.querySelector('.arena');
+ let dirty=true;
+ canvas.getContext('2d',{alpha:false});
  const resize=()=>{
   const density=Math.min(window.devicePixelRatio||1,1.75)*progress.settings.scale;
   const {width,height}=arena.getBoundingClientRect();
-  canvas.width=Math.max(1,Math.round(width*density));
-  canvas.height=Math.max(1,Math.round(height*density));
+  const w=Math.max(1,Math.round(width*density)),h=Math.max(1,Math.round(height*density));
+  if(canvas.width===w&&canvas.height===h)return;
+  canvas.width=w;canvas.height=h;
+  dirty=true;
+  resetTouch?.();
  };
  resize();
  battleResize=new ResizeObserver(resize);
@@ -451,23 +459,29 @@ function launch(cfg){
  battle=new Battle(cfg,cue);
  if(cfg.carry)battle.player.hp=battle.player.maxHp*cfg.carry;
 
- bindTouch();
+ resetTouch=bindTouch(app,battle);
  let previous=performance.now(),acc=0,ui=0;
  const loop=now=>{
   const b=battle;if(!b)return;
+  const age=b.age;
   acc+=Math.min(65,now-previous);
   previous=now;
   while(acc>=1000/60&&battle===b){b.step();acc-=1000/60;}
   if(battle!==b)return;
-  draw(canvas,b);
-  if(++ui%3===0)updateHud(arena,b);
+  // High refresh displays can request several paints per simulation tick.
+  if(dirty||age!==b.age){
+   draw(canvas,b);
+   if(dirty||++ui%3===0)updateHud(arena,b);
+   dirty=false;
+  }
   frame=requestAnimationFrame(loop);
  };
  frame=requestAnimationFrame(loop);
 }
 function togglePause(){
  if(!battle)return;
- battle.paused=!battle.paused;battle.clearInput();
+ battle.paused=!battle.paused;clearControls();
+ app.querySelector('.touch-controls').inert=battle.paused;
  const el=document.querySelector('.battle-overlay');el.hidden=!battle.paused;
  if(battle.paused)el.innerHTML='<div><span class="eyebrow">ПОЕДИНОК</span><h2>Пауза</h2>'+btn('Продолжить','resume','gold')+btn('Выйти с арены','quit','outlined')+'</div>';
 }
@@ -484,31 +498,6 @@ function showResult(cfg,res,reward){
  if(cfg.mode==='campaign'||cfg.mode==='eclipse')page='map';
  else if(cfg.mode!=='training')page='modes';
  open({kind:'result'});
-}
-function bindTouch(){
- for(const button of app.querySelectorAll('[data-touch]')){
-  const k=button.dataset.touch;
-  button.onpointerdown=e=>{e.preventDefault();button.setPointerCapture(e.pointerId);battle?.press(k);};
-  button.onlostpointercapture=button.onpointerup=button.onpointercancel=()=>battle?.release(k);
- }
- const stick=app.querySelector('.stick'),handle=stick.querySelector('i');
- let pid=null,dirs=new Set();
- function move(e){
-  if(e.pointerId!==pid)return;
-  const box=stick.getBoundingClientRect();
-  const x=e.clientX-box.left-box.width/2,y=e.clientY-box.top-box.height/2;
-  const angle=Math.atan2(y,x), sector=(Math.round(angle/(Math.PI/4))+8)%8;
-  const dir=[['right'],['right','duck'],['duck'],['left','duck'],['left'],['left','jump'],['jump'],['right','jump']][sector];
-  const next=new Set(Math.hypot(x,y)>box.width*.16?dir:[]);
-  for(const k of dirs)if(!next.has(k))battle?.release(k);
-  for(const k of next)if(!dirs.has(k))battle?.press(k);
-  dirs=next;
-  const limit=box.width*.28,g=Math.min(1,limit/Math.max(1,Math.hypot(x,y)));
-  handle.style.transform='translate('+x*g+'px,'+y*g+'px)';
- }
- stick.onpointerdown=e=>{if(pid!==null)return;e.preventDefault();pid=e.pointerId;stick.setPointerCapture(pid);move(e);};
- stick.onpointermove=move;
- stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(pid!==e.pointerId)return;pid=null;for(const k of dirs)battle?.release(k);dirs.clear();handle.style.transform='';};
 }
 document.addEventListener('pointerdown',()=>audio.enable(),{once:true});
 document.addEventListener('keydown',()=>audio.enable(),{once:true});

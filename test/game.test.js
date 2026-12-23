@@ -97,8 +97,9 @@ test('magic archetypes, rig states and three phase final encounter',()=>{
  for(const op of campaign)assert.ok(pose(match(op).enemy).circles.length>=4);
 });
 test('each match ends when either side reaches the required number of rounds',()=>{
- for(const [id,target] of [['cheezi',3],['janja',4],['reirei',4],['makuu',4],['kion',5],['scar',6]]){
+ for(const [id,target] of [['cheezi',3],['janja',3],['reirei',4],['makuu',4],['kion',4],['scar',5]]){
   const enemy=campaign.find(o=>o.id===id);
+  assert.equal(winsRequired({mode:'eclipse',enemy}),target,id);
   for(const win of [true,false]){
    const b=match(enemy);
    assert.equal(b.winsRequired,target,id);

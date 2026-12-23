@@ -203,10 +203,13 @@ export function atmosphere(c, b) {
   if (b.wind) {
     c.strokeStyle = '#ffdfa166';
     c.lineWidth = 1.7;
+    c.beginPath();
     for (let i = 0; i < 25; i++) {
       const x = (i * 237 + e.dir * t * 13 + 120000) % 1320;
-      stroke(c, x, 196 + i * 11, x + 72, 187 + i * 11);
+      c.moveTo(x, 196 + i * 11);
+      c.lineTo(x + 72, 187 + i * 11);
     }
+    c.stroke();
   }
   if (b.water || b.cfg.arena.act === 2 || e.id === 'beshte') {
     c.fillStyle = '#5baec742';

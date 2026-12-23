@@ -29,6 +29,25 @@ function grass(ctx,base,age,op,b){
  }
  ctx.lineTo(1200,560);ctx.lineTo(0,560);ctx.closePath();ctx.fill();
 }
+// Keep at most one tinted texture. Camera movement and screen size don't
+// affect its pixels. Reflections continue to use the original artwork.
+let tinted;
+function arenaTexture(bg,op,b){
+ if(b.settings.quality==='low'||(!b.cfg.eclipse&&op.id!=='kenge'&&op.id!=='ushari'))return bg;
+ const filter='hue-rotate('+op.tint+'deg) saturate('+(b.cfg.eclipse?.63:.85)+')';
+ if(tinted?.source===bg&&tinted.filter===filter)return tinted.image;
+ const image=document.createElement('canvas');
+ image.width=bg.naturalWidth;image.height=bg.naturalHeight;
+ const layer=image.getContext('2d');
+ if(!layer||!('filter' in layer)){
+  tinted={source:bg,filter,image:bg};
+  return bg;
+ }
+ layer.filter=filter;
+ layer.drawImage(bg,0,0);
+ tinted={source:bg,filter,image};
+ return image;
+}
 function sky(ctx,b,view){
  const {arena:op}=b.cfg;
  const act=op.act;
@@ -39,13 +58,11 @@ function sky(ctx,b,view){
  if(bg.complete&&bg.naturalWidth){
   const reflect=act===2||op.id==='beshte';
   const viewX=op.order*16;
-  if(b.settings.quality!=='low'&&(b.cfg.eclipse||op.ix===23||op.ix===24))ctx.filter='hue-rotate('+op.tint+'deg) saturate('+(b.cfg.eclipse?.63:.85)+')';
   const bgY=view.top-12;
   const bgHeight=Math.max(574,560-view.top);
   const bgWidth=Math.max(width+114+viewX*2,bgHeight*1.75);
   const bgX=(1200-bgWidth)/2+drift;
-  ctx.drawImage(bg,bgX,bgY,bgWidth,bgHeight);
-  ctx.filter='none';
+  ctx.drawImage(arenaTexture(bg,op,b),bgX,bgY,bgWidth,bgHeight);
   if(reflect){
    ctx.save();ctx.beginPath();ctx.rect(view.left,441,width,119);ctx.clip();
    ctx.translate(0,881);ctx.scale(1,-1);ctx.globalAlpha=.31;
@@ -80,11 +97,32 @@ function sky(ctx,b,view){
  }
  if(b.cfg.eclipse){ctx.fillStyle='#24144345';ctx.fillRect(view.left,view.top,width,height);}
 }
+let roar;
 function effect(ctx,p,b){
  const y=b.ground-p.y;
  if(missile(ctx,p,b))return;
  ctx.save();ctx.translate(p.x,y);ctx.scale(p.dir,1);ctx.strokeStyle=p.color;ctx.fillStyle=p.color;
- if(b.settings.lighting!==false){ctx.shadowBlur=18;ctx.shadowColor=p.color;}
+ if(p.kind==='roar'&&b.settings.lighting!==false){
+  // Only the wave position changes. Avoid four blurred strokes per frame.
+  if(!roar||roar.r!==p.r||roar.color!==p.color){
+   const image=document.createElement('canvas');
+   const size=Math.ceil(p.r*1.4)+45;
+   image.width=image.height=size*4;
+   const layer=image.getContext('2d');
+   layer.setTransform(2,0,0,2,size*2,size*2);
+   layer.strokeStyle=layer.shadowColor=p.color;layer.shadowBlur=24;
+   drawPulse(layer,p);
+   roar={image,size,r:p.r,color:p.color};
+  }
+  const {image,size}=roar;
+  ctx.drawImage(image,-size,-size,size*2,size*2);
+ }else{
+  if(b.settings.lighting!==false){ctx.shadowBlur=18;ctx.shadowColor=p.color;}
+  drawPulse(ctx,p);
+ }
+ ctx.restore();
+}
+function drawPulse(ctx,p){
  ctx.lineWidth=3;
  const waves=p.kind==='wave'||p.kind==='roar'||p.kind==='storm';
  for(let i=0;i<4;i++){
@@ -93,18 +131,22 @@ function effect(ctx,p,b){
   else ctx.ellipse(-i*9,0,5+i*8,p.r/(2.6+i*.4),0,0,Math.PI*2);
   if(i===0&&!waves)ctx.fill();else ctx.stroke();
  }
- ctx.restore();
 }
+// Kion summons three identical shapes. Bake the glow once at 2x scale.
+let lion;
 function lionCloud(ctx,b){
  const a=b.enemy.action;
  if(b.enemy.id!=='kion'||a?.id!=='cast'||a.t>a.pre)return;
- const alpha=Math.min(.42,a.t/a.pre*.5);
- ctx.save();ctx.globalAlpha=alpha;
- for(let i=0;i<3;i++){
-  const x=470+i*155,y=160+(i%2)*30;
-  ctx.fillStyle='#e5c9a4';ctx.shadowColor='#d9c5ab';ctx.shadowBlur=25;
-  ctx.beginPath();ctx.moveTo(x-36,y+9);ctx.quadraticCurveTo(x-55,y-35,x-21,y-33);ctx.lineTo(x-16,y-52);ctx.lineTo(x+1,y-36);ctx.quadraticCurveTo(x+26,y-39,x+30,y-14);ctx.lineTo(x+51,y-8);ctx.quadraticCurveTo(x+49,y+8,x+19,y+13);ctx.lineTo(x+5,y+40);ctx.lineTo(x-11,y+30);ctx.lineTo(x-26,y+42);ctx.fill();
+ if(!lion){
+  lion=document.createElement('canvas');
+  lion.width=lion.height=400;
+  const c=lion.getContext('2d');
+  c.setTransform(2,0,0,2,200,200);
+  c.fillStyle='#e5c9a4';c.shadowColor='#d9c5ab';c.shadowBlur=32;
+  c.fill(new Path2D('M-36 9 Q-55 -35 -21 -33 L-16 -52 1 -36 Q26 -39 30 -14 L51 -8 Q49 8 19 13 L5 40 -11 30 -26 42Z'));
  }
+ ctx.save();ctx.globalAlpha=Math.min(.42,a.t/a.pre*.5);
+ for(let i=0;i<3;i++)ctx.drawImage(lion,370+i*155,60+(i%2)*30,200,200);
  ctx.restore();
 }
 export function draw(canvas,b){
@@ -112,7 +154,8 @@ export function draw(canvas,b){
  const scale=Math.min(canvas.width/1200,canvas.height/560);
  const side=(canvas.width/scale-1200)/2;
  const vertical=canvas.height/scale-560;
- const top=vertical*.63;
+ const portrait=canvas.height>canvas.width;
+ const top=vertical*(portrait?.74:.63);
  const view={left:-side,right:1200+side,top:-top,bottom:560+vertical-top};
  ctx.setTransform(scale,0,0,scale,side*scale,top*scale);
  ctx.save();
@@ -120,10 +163,13 @@ export function draw(canvas,b){
  const {player,enemy,ground}=b;
  const center=(player.x+enemy.x)*.5,gap=Math.abs(player.x-enemy.x);
  const intro=b.stage==='ready'&&enemy.c.special&&b.round===1?Math.min(1,b.delay/70):0;
- const goal=1+Math.max(0,1-gap/630)*.23+(b.grapple||b.slow?.09:0)+intro*.32;
+ // On narrow screens follow the fighters, leaving room for both silhouettes.
+ const framing=portrait?Math.min(1.85,1200/(gap+310)):1;
+ const goal=Math.max(framing,1+Math.max(0,1-gap/630)*.23+(b.grapple||b.slow?.09:0)+intro*.32);
  b.zoom+=(goal-b.zoom)*.075;
  const focus=center+(enemy.x-center)*intro;
- ctx.translate((1-b.zoom)*focus,(1-b.zoom)*344);ctx.scale(b.zoom,b.zoom);
+ const pan=portrait?Math.max(1200*(1-b.zoom),Math.min(0,600-b.zoom*center)):(1-b.zoom)*focus;
+ ctx.translate(pan,(1-b.zoom)*344);ctx.scale(b.zoom,b.zoom);
  sky(ctx,b,view);lionCloud(ctx,b);zones(ctx,b);
  for(const f of [player,enemy]){
   const alpha=f.clone&&f.id==='reirei'?.38:f.action?.dodge?.62:1;
