@@ -1,14 +1,13 @@
 import { asset } from './view.js';
-import { music, sounds } from './audio-library.js';
+import { sounds } from './audio-library.js';
 export class Sound {
   constructor(settings) {
     this.settings = settings;
     this.channels = {};
-    this.library = { lists: {}, names: {} };
     this.sceneName = 'menu';
     this.started = false;
     this.timers = {};
-    this.clips = new Map();
+    this.unavailable = new Set();
   }
   enable() {
     if (!this.context && location.protocol !== 'file:' && window.AudioContext) this.context = new AudioContext();
@@ -21,51 +20,36 @@ export class Sound {
     this.started = true;
     this.scene(this.sceneName, this.ambientName, this.fallback);
   }
-  scene(name, ambience, fallback = name) {
+  scene(name, ambience, fallback = 'm-menu.ogg') {
     this.sceneName = name;
     this.ambientName = ambience;
     this.fallback = fallback;
     if (!this.started) return;
-    this.refreshMusic();
-    this.loop('ambience', sounds[ambience]?.[0]);
+    const theme = (import.meta.env?.DEV ? 'docs/music/' : 'music/') + name + '.mp3';
+    this.loop('music', this.unavailable.has(theme) ? 'audio/' + fallback : theme);
+    const background = sounds[ambience]?.[0];
+    this.loop('ambience', background && 'audio/' + background);
   }
-  refreshMusic(next = false) {
-    if (!this.started) return;
-    const { lists, repeat, shuffle } = this.library;
-    const scene = [this.sceneName].flat().find((k) => lists[k]?.some((id) => this.clips.has(id)));
-    const list = (lists[scene] || []).filter((k) => this.clips.has(k));
-    let i = list.indexOf(this.playing);
-    if (i < 0 || this.playScene !== scene) i = shuffle ? Math.floor(Math.random() * list.length) : 0;
-    else if (next && !repeat)
-      i = (i + 1 + (shuffle ? Math.floor(Math.random() * Math.max(1, list.length - 1)) : 0)) % list.length;
-    this.playScene = scene;
-    this.playing = list[i];
-    const path =
-      this.clips.get(this.playing)?.url ||
-      (this.settings.builtInMusic ? music[this.fallback] || music.menu : undefined);
-    this.loop('music', path);
-    const a = this.channels.music?.current;
-    if (a) {
-      a.loop = list.length < 2 || repeat;
-      const advance = () => {
-        if (this.channels.music.current === a) this.refreshMusic(true);
-      };
-      a.onended = advance;
-      a.ontimeupdate = () => {
-        if (!a.loop && a.duration > 2 && !a.paused && a.duration - a.currentTime < 0.5) advance();
-      };
-    }
-  }
-  putClip(id, file) {
-    const previous = this.clips.get(id);
-    if (file) this.clips.set(id, { url: URL.createObjectURL(file) });
-    else this.clips.delete(id);
-    if (previous) setTimeout(() => URL.revokeObjectURL(previous.url), 650);
+  gain(type) {
+    return type === 'music' ? 0.58 * 0.82 : (this.settings.ambience || 0) * 0.7;
   }
   loop(type, path) {
     const previous = this.channels[type];
     if (previous?.path === path && !previous?.current?.ended) return;
-    const current = path ? new Audio(path.startsWith('blob:') ? path : asset('audio/' + path)) : null;
+    const current = path ? new Audio(asset(path)) : null;
+    if (current && type === 'music' && path.endsWith('.mp3')) {
+      // Keep a working theme across rounds and phases. A stale load must never
+      // replace a newer scene, even if the MP3 fails late.
+      current.onerror = () => {
+        this.unavailable.add(path);
+        if (this.channels.music.current !== current) return;
+        current.onerror = null;
+        const backup = 'audio/' + this.fallback;
+        this.channels.music.path = backup;
+        current.src = asset(backup);
+        current.play().catch(() => {});
+      };
+    }
     this.channels[type] = { path, current };
     if (current) {
       current.loop = true;
@@ -79,9 +63,8 @@ export class Sound {
     let n = 0;
     this.timers[type] = setInterval(() => {
       n++;
-      if (current)
-        current.volume = (this.settings[type] || 0) * Math.min(1, n / 12) * (type === 'ambience' ? 0.7 : 0.82);
-      if (old) old.volume = Math.min(old.volume, (this.settings[type] || 0) * (1 - n / 12));
+      if (current) current.volume = this.gain(type) * Math.min(1, n / 12);
+      if (old) old.volume = Math.min(old.volume, this.gain(type) * (1 - n / 12));
       if (n >= 12) {
         clearInterval(this.timers[type]);
         old?.pause();
@@ -131,6 +114,6 @@ export class Sound {
   }
   volume() {
     for (const [key, value] of Object.entries(this.channels))
-      if (value.current) value.current.volume = this.settings[key] * (key === 'ambience' ? 0.7 : 0.82);
+      if (value.current) value.current.volume = this.gain(key);
   }
 }

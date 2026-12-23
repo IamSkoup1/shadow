@@ -8,7 +8,7 @@ import { model, pose, strike } from '../src/rig.js';
 import { manual, moves } from '../src/moves.js';
 import { demo } from '../src/lesson.js';
 import { spells, relics } from '../src/arsenal.js';
-import { scoreFor, personalScenes } from '../src/audio-library.js';
+import { scoreFor } from '../src/audio-library.js';
 function fight(g = {}, enemy = campaign[0]) {
   const b = new Battle(
     {
@@ -39,19 +39,9 @@ function steps(b, n) {
     for (const p of b.projectiles) assert.ok(Number.isFinite(p.x + p.y + p.life));
   }
 }
-test('themes keep training isolated and apply minion music only to ordinary opponents', () => {
+test('training always selects train.mp3 even against a boss', () => {
   for (const enemy of campaign) {
-    const cfg = { enemy, arena: enemy, mode: 'campaign' };
-    const training = scoreFor({ ...cfg, mode: 'training' });
-    assert.deepEqual(training.scenes, ['practice']);
-    const list = scoreFor(cfg).scenes;
-    assert.equal(list.includes('duel'), !enemy.special);
-    assert.ok(list.indexOf(enemy.id) >= 0 && list.indexOf(enemy.id) < list.indexOf('mode-campaign'));
-    assert.ok(list.every((k) => personalScenes[k]));
-    if (enemy.special) {
-      assert.deepEqual(scoreFor(cfg, 3).scenes, [enemy.id + '-3', enemy.id, 'mode-campaign']);
-      assert.equal(list[0], enemy.id + '-0');
-    }
+    assert.equal(scoreFor({ mode: 'training', enemy, arena: enemy }).theme, 'train');
   }
 });
 test('space retreats without spinning, directional rolls gather limbs, turn once and settle', () => {
@@ -308,7 +298,7 @@ test('upgrades affect combat and rating, starter gear still deals nonzero damage
   assert.ok(forecast({ ...cfg, gear: build(p) }).risk < before);
   assert.ok(impact(cfg.gear, { level: 50, body: 57 }) > 0);
 });
-test('each special can execute and late phases have distinct soundtrack routing', () => {
+test('boss phases keep their assigned theme and retain separate fallback tracks', () => {
   for (const e of campaign.filter((e) => e.special)) {
     const b = fight({}, e);
     b.enemy.energy = 100;
@@ -317,7 +307,8 @@ test('each special can execute and late phases have distinct soundtrack routing'
     assert.ok(b.projectiles.length || b.echoes.length || b.water || b.wind || b.enemy.aura || b.enemy.glide, e.id);
     steps(b, 120);
     const score = scoreFor({ ...b.cfg, mode: 'campaign' });
-    assert.ok(personalScenes[score.scenes[0]]);
+    for (const phase of [1, 2, 3])
+      assert.equal(scoreFor({ ...b.cfg, mode: 'campaign' }, phase).theme, score.theme);
   }
   const b = fight({}, campaign.at(-1));
   assert.equal(new Set([0, 1, 2].map((n) => scoreFor({ ...b.cfg, mode: 'campaign' }, n).fallback)).size, 3);

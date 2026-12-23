@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { validSkipPassword } from '../src/skip-password.js';
 import { campaign, modes } from '../src/world.js';
 import {
   achievements,
@@ -11,6 +12,17 @@ import {
   previewSkip,
   resetProgress,
 } from '../src/progress.js';
+
+test('each skip requires a nonempty, case-sensitive password', async () => {
+  assert.equal(await validSkipPassword(''), false);
+  assert.equal(await validSkipPassword('incorrect'), false);
+  const code = process.env.TEST_SKIP_CODE;
+  if (code) {
+    assert.equal(await validSkipPassword(code), true);
+    assert.equal(await validSkipPassword(code.toLowerCase()), false);
+    assert.equal(await validSkipPassword(code + ' '), false);
+  }
+});
 
 const win = { win: true, style: 0, hits: 10, wins: 3 };
 const achieved = (p, id) => achievements.find(([key]) => key === id)[3](p);

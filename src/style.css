@@ -153,12 +153,6 @@ footer button:hover{color:var(--bright)}
 .stats-card>div,.stats-card>label,.dialog-body label{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid #4b3626;font-size:13px}
 .stats-card>div.setting-actions{justify-content:start;flex-wrap:wrap}
 .stats-card input{accent-color:var(--gold);max-width:50%}
-.personal-music{grid-column:1/-1}
-.personal-music p{font-size:13px;margin-bottom:10px}
-.sound-row>span{min-width:0}
-.sound-row small{overflow-wrap:anywhere}
-.sound-actions{display:flex;flex-shrink:0;gap:6px}
-.sound-actions .button{padding:6px 9px}
 select{border:1px solid #684b32;background:#2d2117;color:var(--ivory);padding:5px;max-width:62%}
 .backdrop{position:fixed;inset:0;z-index:5;background:#100c0be0;display:grid;place-items:center;padding:14px}
 .dialog{width:min(100%,630px);max-height:calc(100dvh - 28px);position:relative;overflow:auto;background:linear-gradient(135deg,#36271d,#221915);border:1px solid #94714a;box-shadow:0 0 0 4px #20150ec9,0 25px 95px #0a0606;scrollbar-color:#70513a #211815}
@@ -243,17 +237,12 @@ kbd{border:1px solid #76563b;background:#2c2018;font-family:inherit;padding:2px 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .risk{display:inline-block;letter-spacing:.055em;padding:5px 9px;border-radius:4px;color:#fff}.risk1,.risk2{color:#211308}
 .dialog.lesson{width:min(100%,790px)}.academy canvas{display:block;width:100%;max-height:39dvh;object-fit:contain;margin:12px auto;background:#1a110f;border:1px solid #815a39}.academy select{width:100%;max-width:100%;font-size:16px;padding:10px}.academy h3{color:#f4cb8c}
-#difficulty-tip,#library p{color:#cfbca6;font-size:13px;line-height:1.5}
-#library h3{font-size:19px;margin:21px 0 9px}#library .track{flex-wrap:wrap;gap:6px}#library .track b{overflow-wrap:anywhere;flex:1 0 135px}#library .button{min-height:32px;padding:7px 11px}#library audio{width:100%}#library select{min-height:36px}
-#library,.stats-card{min-width:0}
-#library .theme-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px 24px;align-items:stretch;justify-content:stretch}
-#library .theme-row{display:flex;align-items:end;gap:6px;min-width:0}
-#library .theme-row label{display:grid;gap:5px;flex:1;min-width:0;font-size:14px}
-#library .theme-row select{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}
-#library .theme-row button{min-height:36px;flex:none}
-#library details{border-block:1px solid #684b32;margin-top:18px;padding:14px 0;font-size:13px}
-#library summary{cursor:pointer;color:var(--gold);font-size:15px}
-#library details[open] summary{margin-bottom:15px}
+#difficulty-tip{color:#cfbca6;font-size:13px;line-height:1.5}
+.stats-card{min-width:0}
+.dialog-body .skip-field{display:grid;grid-template-columns:1fr;gap:8px;color:#f3cf9a;padding:14px 0 4px}
+#skip-password{font:16px system-ui;min-width:0;width:100%;background:#1b130e;color:var(--ivory);border:1px solid #876142;padding:11px 12px;letter-spacing:2px}
+#skip-password:focus{outline-offset:1px}
+#skip-error{min-height:1.4em;color:#ffa889;margin:3px 0 8px}
 .dialog-body .button+.button{margin:5px}
 .ammo{white-space:pre}
 .versus-stats{display:grid;grid-template-columns:repeat(4,1fr);margin:8px 0 16px;border-block:1px solid #745337;padding:10px 0;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}.versus-stats small{display:block;color:#daba91;letter-spacing:.06em;font-size:10px;margin-bottom:3px}.versus-stats i{font-style:normal;color:#ad865d;margin:0 3px}

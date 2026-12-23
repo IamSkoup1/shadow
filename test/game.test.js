@@ -5,17 +5,21 @@ import {hero,campaign,trials} from '../src/world.js';
 import {gear,skills,load,normalize,build,award,unlocked,openAct,level} from '../src/progress.js';
 import {upgradePrice} from '../src/balance.js';
 import {pose,motion} from '../src/rig.js';
-import {battleMusic,personalScenes} from '../src/audio-library.js';
+import {scoreFor} from '../src/audio-library.js';
 import {opponentDifficulty} from '../src/ai.js';
 const progress=()=>load();
 const match=(enemy=campaign[0],more={})=>new Battle({player:hero,enemy,arena:enemy,difficulty:1,gear:build(progress()),mode:'campaign',...more},()=>{},()=>.44);
 const seeded=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-test('personal music routes training, ordinary opponents and bosses separately',()=>{
- const scenes=campaign.map(enemy=>battleMusic({mode:'campaign',enemy}).scene);
- assert.equal(scenes.filter(scene=>scene==='duel').length,18);
- assert.deepEqual(scenes.filter(scene=>scene!=='duel'),['janja','reirei','makuu','bunga','beshte','ono','kion','scar']);
- assert.equal(battleMusic({mode:'training',enemy:campaign[0]}).scene,'practice');
- assert.ok(scenes.every(scene=>personalScenes[scene]));
+test('story opponents share a theme by act, with five dedicated boss themes',()=>{
+ const expected=['hyenas','hyenas','hyenas','hyenas','janja',
+  'shakals','shakals','shakals','rayray',
+  'croko','croko','croko','croko','croko','maku',
+  'guard','guard','guard','kion',
+  'outlands','outlands','outlands','outlands','outlands','outlands','scar'];
+ for(const mode of ['campaign','eclipse','free']){
+  assert.deepEqual(campaign.map(enemy=>scoreFor({mode,enemy,arena:campaign[0]}).theme),expected);
+ }
+ assert.equal(scoreFor({mode:'free',enemy:hero,arena:campaign[1]}).theme,'menu');
 });
 function play(b,decide,frames=27000){
  for(let i=0;i<frames&&b.stage!=='done';i++){if(b.stage==='fight'&&i%4===0)decide(b,i);b.step();}
